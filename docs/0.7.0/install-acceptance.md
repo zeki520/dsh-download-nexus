@@ -125,7 +125,7 @@ bash ../download-nexus-070-qa-env-20261208.sh cli-profile
 | HTTP/auth | not-run / tool-limited | web_fetch 在发送前报 SSRF blocked: 127.0.0.1 is a private address，无 HTTP 响应可作裁定；未换通道/hostname重放 |
 | 收束 | job_kill 后 collect 为 killed，detail exit code: 1；56378 无监听 | 主动停止自有 process tree，非自然 exit 0 或优雅 full-profile dispose；模块 harness 已独立 await dispose |
 
-实际 tgz（本地隔离 QA 产物（未入库）：download-nexus-070-release-20261208/dsh-download-nexus-0.7.0.tgz） 为 187040B / 52 files / unpacked 534703B；SHA256SUMS（本地隔离 QA 产物（未入库）：download-nexus-070-release-20261208/SHA256SUMS）为 172cdb19e6ac8a55dd7feda4ff7530b2eee62a88bbeba49d293f43fea6220498。安装后与停止后未重包，installed entry 为 profile/node_modules/dsh-download-nexus/index.js，SHA-256 f0707e2fdf7fb05fd7a1ba07b17af255416692d0100bd0344e3cdaa6e484b3e8；lockfile sha512 与 actual pack integrity 一致。
+实际 tgz（本地隔离 QA 产物（未入库）：download-nexus-070-release-20261208/dsh-download-nexus-0.7.0.tgz） 为 187040B / 52 files / unpacked 534703B（QA 阶段包；公开发布包与桌面升级见文末「公开发布包与桌面 profile 升级」）；SHA256SUMS（本地隔离 QA 产物（未入库）：download-nexus-070-release-20261208/SHA256SUMS）为 172cdb19e6ac8a55dd7feda4ff7530b2eee62a88bbeba49d293f43fea6220498。安装后与停止后未重包，installed entry 为 profile/node_modules/dsh-download-nexus/index.js，SHA-256 f0707e2fdf7fb05fd7a1ba07b17af255416692d0100bd0344e3cdaa6e484b3e8；lockfile sha512 与 actual pack integrity 一致。
 
 模块 harness 的 real store 在 QA/formal-module-smoke-5af1cc06-2e9c-401a-baa7-059f70967532/ledger，实测两轮新 Context/Storage 磁盘重载，终态 sentinel 保留；实际 ledger 1314B，SHA-256 134307f3b5a118ac3889a6aaac191b04d4080bd69773088470a29206178ab426。整 profile 的正式 backend 创建 QA/dsh-home/storages/download_nexus.json，unit=download_nexus/version=1、snapshot schema_version=1/revision=1、records=[]，197B，SHA-256 a76d0f6fdd8eb6033f8fa4d783f28ba1a5d168d747a4bf4ecd95885d99dafcf1；OS-home fallback 路径未观测到 ledger。两文件在停止后仍在且 SHA 不变。未提交真实下载任务，未删除下载文件/账本/profile。
 
@@ -171,6 +171,20 @@ bash ../download-nexus-070-qa-env-20261208.sh cli-profile
 Motrix 不可用与安装前一致（bridge 未连通），属已知环境限制，不是本次升级引入。CPU 采样未采集、HTTP 请求由浏览器侧带所有者凭据发出——上述 401 是无凭据直连的预期拒绝，不等于宿主所有者链路失败。
 
 运行中桌面的正式账本已由 0.7.0 创建：<HOST_HOME>/.dsh/storages/download_nexus.json，197B，sha256 438ac3bd7835a8129d8a9b8447e3ecead0e09f91fd0d634ea3f76028f7f46997，内容为 storageDomain 正式单元 download_nexus/version=1 的空快照（records 0），与界面「已采样 0 / 活跃 0 / 未采集 0 / 过期 0」一致。
+
+## 公开发布包与桌面 profile 升级（2026-12-08 14:43）
+
+README 双语化与截图整理后重新打包，产物作为 GitHub release v0.7.0 资产发布：191385B / 53 files / unpacked 549953B，SHA-256 11dba7bdd0206516e58ce080c647dc4188fc00b6117912f5e0b6ec29c26686b7。
+
+| 项 | 实际值 |
+|---|---|
+| 桌面 tarball | <HOST_HOME>/dsh-plugins/dsh-download-nexus-0.7.0.tgz 由已发布包覆盖，SHA-256 校验为 11dba7bdd0206516e58ce080c647dc4188fc00b6117912f5e0b6ec29c26686b7（旧 QA 阶段包 172cdb19… 已退役） |
+| 重装 | 正式 CLI `plugin --profile desktop remove dsh-download-nexus` → `add <tgz> --ignore-scripts`，两次均 exit 0；依赖仍为 dsh-download-nexus 0.7.0 |
+| 锁文件 | pnpm-lock.yaml 中该 file: 依赖的 sha512 integrity 与已发布包一致（sha512-vgkkui1vgiejKiSl8GrBCFZamNXQVqyupvJ+FJ9afuXjvuZaAM4Hf4A0Uw1met1grxvBS6LrsWF6gzMYr146cw==） |
+| 实装校验 | 解包 53 文件与 profile/node_modules/dsh-download-nexus 逐项 diff 无差异；README.md 与 README.en.md 均在位且哈希与发布包一致 |
+| 保留项 | cordis.patch.yml 插入块与 dsh.profile.bundles 未变；未升级宿主/引擎，未新增依赖 |
+
+本次重装只替换同版本号的文件内容，插件语义、工具名、路由与配置均未改变；活动宿主需重启后加载新文件。
 
 
 

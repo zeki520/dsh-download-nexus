@@ -91,7 +91,7 @@ Standalone OPS 对 <HOST_INSTALL>/resources/app.asar/dsh/package.json 返回 ARC
 
 ## 最终候选实际兼容验证（2026-12-08）
 
-同一 actual 0.7.0 tgz（SHA-256 172cdb19e6ac8a55dd7feda4ff7530b2eee62a88bbeba49d293f43fea6220498）通过正式安装版 CLI 的新隔离 profile 安装，exit 0。Host 0.2.2-rc.5 / Node v24.21.0 / Electron 44.7.0；正式 home resolver、os.homedir、HOME/USERPROFILE/DSH_HOME/DSH_AGENTS_HOME、AppData/tmp/cache 均限制于 QA 根，未复制用户配置或凭据。仅解析已有 Schemastery 声明范围及其两项传递依赖，没有安装/升级 Host 或引擎。
+同一 actual 0.7.0 tgz（QA 阶段包，SHA-256 172cdb19e6ac8a55dd7feda4ff7530b2eee62a88bbeba49d293f43fea6220498）通过正式安装版 CLI 的新隔离 profile 安装，exit 0；公开发布包 SHA-256 11dba7bdd0206516e58ce080c647dc4188fc00b6117912f5e0b6ec29c26686b7 内容等价（代码文件逐项一致），宿主版本要求不变。Host 0.2.2-rc.5 / Node v24.21.0 / Electron 44.7.0；正式 home resolver、os.homedir、HOME/USERPROFILE/DSH_HOME/DSH_AGENTS_HOME、AppData/tmp/cache 均限制于 QA 根，未复制用户配置或凭据。仅解析已有 Schemastery 声明范围及其两项传递依赖，没有安装/升级 Host 或引擎。
 
 installed-resolver 与 frozen installed-smoke 各 foreground exit 0、完整输出且 stderr 空。后者用实际安装的 candidate/Cordis/Storage/JSON/Domain，5 checks 覆盖两轮磁盘重载、ready/dispose 及终态记录保留；其 tools/routes/connection 为显式 fixture，未测试真实 HTTP/auth。整 CLI profile 在 127.0.0.1:56378 启动并实际创建 QA/dsh-home/storages/download_nexus.json（197B / schema_version=1 / revision=1 / records=[]）；installed bundle 与该真实文件提供候选初始化证据。
 

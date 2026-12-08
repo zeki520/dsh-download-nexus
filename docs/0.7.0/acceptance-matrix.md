@@ -63,8 +63,8 @@
 | 9 | 兼容性报告 | [host-compatibility](host-compatibility.md)、[formal-storage-smoke](formal-storage-smoke.md) | rc.5已安装0.7.0正式模块smoke与整profile初始化/ledger已观察；rc.1运行和真实HTTP/auth/GUI未验证 |
 | 10 | CHANGELOG | [CHANGELOG](../../CHANGELOG.md) | 仅增0.7.0；旧内容字节hash精确还原 |
 | 11 | README | [README](../../README.md) | 0.7.0能力/安装/限制更新，既有release guards7G |
-| 12 | 可安装tarball | 实际0.7.0 tgz（本地隔离 QA 产物（未入库）：download-nexus-070-release-20261208/dsh-download-nexus-0.7.0.tgz）、[发行验收](release-acceptance.md) | actual187040B/52files/unpacked534703B，tar清单逐项相同；正式CLI同包安装exit0，未重包 |
-| 13 | SHA256 | 实际SHA256SUMS（本地隔离 QA 产物（未入库）：download-nexus-070-release-20261208/SHA256SUMS） | 172cdb19e6ac8a55dd7feda4ff7530b2eee62a88bbeba49d293f43fea6220498，安装及停止后同identity |
+| 12 | 可安装tarball | 实际0.7.0 tgz（本地隔离 QA 产物（未入库）：download-nexus-070-release-20261208/dsh-download-nexus-0.7.0.tgz）、[发行验收](release-acceptance.md) | QA阶段包 actual187040B/52files/unpacked534703B，tar清单逐项相同；正式CLI同包安装exit0；公开发布包 191385B/53files/unpacked549953B（SHA-256 11dba7bdd0206516e58ce080c647dc4188fc00b6117912f5e0b6ec29c26686b7），已作为 GitHub release v0.7.0 资产 |
+| 13 | SHA256 | 实际SHA256SUMS（本地隔离 QA 产物（未入库）：download-nexus-070-release-20261208/SHA256SUMS） | QA阶段包 172cdb19e6ac8a55dd7feda4ff7530b2eee62a88bbeba49d293f43fea6220498，安装及停止后同identity；公开发布包 11dba7bdd0206516e58ce080c647dc4188fc00b6117912f5e0b6ec29c26686b7 |
 | 14 | 实际安装验收 | [install-acceptance](install-acceptance.md) | 正式CLI/resolver/harness均exit0，整profile实际ledger已观察且已停止保留；HTTP/auth/GUI及优雅fullprofile卸载未验证，不合并称整项全PASS |
 | 15 | 已知限制后续计划 | [known-limitations](known-limitations.md)、[发行验收](release-acceptance.md) | R09 OPEN、HTTP/GUI工具限制、桥/外网/rc.1/优雅fullprofile卸载未验证、上游undetermined已更新；release_approved=false |
 
