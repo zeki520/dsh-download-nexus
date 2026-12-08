@@ -1,6 +1,6 @@
 # 0.7.0 发行与最终验收记录
 
-状态：0.7.0 已公开发布（main=c5a8751、tag v0.7.0、GitHub release 资产 dsh-download-nexus-0.7.0.tgz）；release_approved=false 与 spec_remaining_gap=R09/no-nativeId 仍为内部验收口径，不因发布而改变。P0–P4阶段证据保留，P5-SPEC-R1 已独立关闭。R09 已证提交意图、unknown 保留及不重提；无 nativeId 的确定只读查询/绑定仍 OPEN。最终文档 delta、sole fresh full 与实际包/正式CLI安装已完成，模块 harness 通过；整 profile 实际初始化已观察，真实 HTTP/auth/GUI 仍受工具限制。最终证据见文末；不称 final release 或十五项全部完成。
+状态：0.7.0 已公开发布（发布提交 c5a8751、tag v0.7.0、GitHub release 资产 dsh-download-nexus-0.7.0.tgz；main 随后推进到 c2d8ef9 记录本节发布事实）；release_approved=false 与 spec_remaining_gap=R09/no-nativeId 仍为内部验收口径，不因发布而改变。P0–P4阶段证据保留，P5-SPEC-R1 已独立关闭。R09 已证提交意图、unknown 保留及不重提；无 nativeId 的确定只读查询/绑定仍 OPEN。最终文档 delta、sole fresh full 与实际包/正式CLI安装已完成，模块 harness 通过；整 profile 实际初始化已观察，真实 HTTP/auth/GUI 仍受工具限制。最终证据见文末；不称 final release 或十五项全部完成。
 
 ## 权限与责任边界
 
@@ -109,7 +109,7 @@ agent-1 独立 actual-slice 裁定为 partial（指定切片 PASS），0 新增 
 
 | 项 | 实际值 |
 |---|---|
-| 仓库 | https://github.com/zeki520/dsh-download-nexus，main=c5a8751f5644a48ecb21a2c05b5653ec830d5d3c（66 files changed, 8375 insertions(+), 882 deletions(-)） |
+| 仓库 | https://github.com/zeki520/dsh-download-nexus；发布提交 c5a8751f5644a48ecb21a2c05b5653ec830d5d3c（66 files changed, 8375 insertions(+), 882 deletions(-)），本发布记录提交 c2d8ef925180ed88c0cfcea1e08f6790c6742549 为其后继 main |
 | 标签 | v0.7.0（annotated，peeled = c5a8751） |
 | Release | https://github.com/zeki520/dsh-download-nexus/releases/tag/v0.7.0，非 draft、非 prerelease；资产 dsh-download-nexus-0.7.0.tgz = 191385B，digest sha256:11dba7bdd0206516e58ce080c647dc4188fc00b6117912f5e0b6ec29c26686b7 |
 | 发布包 | 53 files，unpacked 549953B；含 README.md（中文主页）、README.en.md、CHANGELOG.md、LICENSE；不含 docs/test/QA/账本 |
