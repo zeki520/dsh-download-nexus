@@ -5,142 +5,171 @@
 <h1 align="center">dsh-download-nexus</h1>
 
 <p align="center">
-  <strong>统一下载入口：Motrix · 直连 · yt-dlp · Hugging Face</strong><br/>
-  <sub>给 DeepSeek Harness 的一个下载插件：一个 <code>download</code> 工具按目标自动选引擎，agent 想用 <code>curl&nbsp;-o</code> 偷偷写盘时把它拦下来。</sub>
+  <strong>DSH 的统一下载入口：Motrix · Direct · yt-dlp · Hugging Face</strong><br/>
+  <sub>给 DeepSeek Harness 的一个下载插件：一个 <code>download</code> 工具按目标自动选引擎，四个引擎共用同一个后台任务运行时；agent 想用 <code>curl -o</code> 偷偷写盘时把它拦下来。</sub>
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.6.12-6f5bd6?style=flat-square" />
+  <img alt="version" src="https://img.shields.io/badge/version-0.7.0-6f5bd6?style=flat-square" />
   <img alt="license" src="https://img.shields.io/badge/license-MIT-3da639?style=flat-square" />
-  <img alt="tests" src="https://img.shields.io/badge/tests-219%2F219-36c78e?style=flat-square" />
+  <img alt="tests" src="https://img.shields.io/badge/tests-575%2F575-36c78e?style=flat-square" />
   <img alt="engines" src="https://img.shields.io/badge/engines-4-66b9f7?style=flat-square" />
   <img alt="platform" src="https://img.shields.io/badge/DeepSeek_Harness-plugin-8b5cf6?style=flat-square" />
 </p>
 
 <p align="center">
   <a href="#安装">安装</a> ·
-  <a href="#它能做什么">它能做什么</a> ·
-  <a href="#四个引擎">四个引擎</a> ·
-  <a href="#工具">工具</a> ·
+  <a href="#快速使用">快速使用</a> ·
+  <a href="#引擎路由">引擎路由</a> ·
+  <a href="#下载任务中心">下载任务中心</a> ·
+  <a href="#持久化与重载">持久化与重载</a> ·
   <a href="#配置">配置</a> ·
   <a href="#安全边界">安全边界</a> ·
-  <a href="#文档">文档</a> ·
-  <a href="#致谢">致谢</a>
+  <a href="#已知限制">已知限制</a> ·
 </p>
 
-<p align="center">
-  <img src="docs/screenshots/overview.png" alt="配置中心总览：引擎状态、路由策略、加速与安全边界" width="100%" />
-</p>
+> English version: [README.en.md](README.en.md)
 
 ---
 
+DSH（DeepSeek Harness）的统一下载入口。0.7.0 把 Direct、Motrix、yt-dlp 与 Hugging Face 接入同一个后台任务运行时：所有引擎先返回稳定 `task_ref`，排队期间即可查询与取消，任务状态与恢复信息写入持久化账本，并提供独立的下载任务中心（Operations Center）视图。
+
+![下载任务中心总览](docs/screenshots/overview.png)
+
+![引擎观察与队列](docs/screenshots/cover.png)
+
+## 0.7.0 特性
+
+- **四引擎统一后台任务**：Direct / Motrix / yt-dlp / Hugging Face 共用同一套排队、租约、状态机与错误语义；等待队列期间也能查询、取消。
+- **持久化与恢复**：优先使用宿主正式的 `storageDomain` 存储单元（`download_nexus/version=1`），没有合适服务时才退到本地 fallback；重载后按已知原生 ID 对账，缺失即显式标记，不静默重提。
+- **独立下载任务中心**：总览、实时任务、历史与诊断三个视图，展示真实进度、字节、速度、ETA、允许动作与错误提示；原有五个配置页签原样保留。
+- **下载完整性**：Direct 支持严格 `expected_sha256`，先耐久记录 `verifying`，再对实际打开的文件句柄计算 SHA-256，最后原子公布文件，校验不过不发布、不盲目重试。
+- **可靠续传**：断流后在同一 worker 内按有效 URL、可靠 validator（ETag / Last-Modified）与自有 part 身份严格判定是否可 Range 续传，条件不足就安全重启。
+- **有界重试**：只对确定的暂时性网络错误与 HTTP 408/429/500/502/503/504 重试，最多 3 次下载尝试（Range 恢复与完整重启共用预算），指数退避 + 有限抖动，尊重 `Retry-After`。
+- **执行边界**：逐跳 SSRF / DNS / 出站策略、敏感请求头剥离、保存根与链接检查、体积预算、Watchdog 与 shell 下载守卫全部保留。
+
 ## 安装
 
+包以 tarball 形式安装到 DSH profile，运行时不再依赖源码目录。
+
 ```bash
-git clone https://github.com/zeki520/dsh-download-nexus.git
-cd dsh-download-nexus
-npm test
-npm pack --pack-destination "C:/Users/<你的用户名>/dsh-plugins"
+npm pack --pack-destination "/absolute/path/to/artifacts"
+dsh plugin --help          # 先核对当前正式 CLI 的 profile 与 pnpm 转发选项
 ```
 
-在 DSH 会话里装上刚打出来的 tarball：
+安装前请核对 CLI 帮助、pnpm add 帮助与目标 profile；首次试装建议使用全新专用 profile。插件不要求另装或升级宿主。
+
+## 快速使用
+
+默认工具名为 `download`、`download_status`、`download_control`、`download_doctor` 与 `motrix_provision`；配置 `toolPrefix` 后统一加前缀。下列 URL、SAVE_DIR、TASK_REF 与 SHA256_64_HEX 请替换为实际值，`save_dir` 必须是允许目录内的绝对路径。
 
 ```text
-plugin_manager action=install_bundle target=C:\Users\<你的用户名>\dsh-plugins\dsh-download-nexus-0.6.12.tgz
+download(url="https://example.org/file.zip", save_dir="SAVE_DIR", wait_seconds=0)
+download_status(task_ref="TASK_REF", wait_seconds=30)
+download_control(task_ref="TASK_REF", action="cancel")
+download_doctor(verbose=false)
 ```
 
-装完重启 DSH：配置页在插件详情里，会话里多一个「下载」页签。默认 `toolPrefix` 为空，工具名就是 `download` / `download_status` / `download_control` / `download_doctor` / `motrix_provision`。
+- `download` 先返回本插件签发的稳定 `task_ref`，排队期间也可查询和取消；`wait_seconds` 默认为 0，正数只限制本次等待，等待超时不会取消后台任务。
+- `download_status` 传 `task_ref` 查询单任务；省略则只列当前 Agent Session 的任务。
+- `download_control` 按真实 `allowed_actions` 执行 pause / resume / cancel / purge，`purge` 必须 `confirm=true`。
+- `download_doctor` 只读检查引擎、代理、桥接、镜像与包管理器 registry。
+- `motrix_provision` 保留既有 Motrix 检测、固定版本部署与恢复流程。
 
-> 当前源码版本可按上面的命令打包；已公开的历史发行包见本仓库的 [Releases](https://github.com/zeki520/dsh-download-nexus/releases)。
+取消（cancel）保留已公布的下载文件；`purge` 是破坏性动作，只对支持该操作的任务开放。CLI 与 Direct 的后台任务可取消，pause / resume 按实际能力显示，底层断点特性不等于用户可调用的 resume。
 
-## 它能做什么
+## 引擎路由
 
-DSH 原先没有统一的下载工具，agent 常直接 `curl -o` / `wget -O` / `Invoke-WebRequest -OutFile`：拿不到多连接加速，也没有进度、断点、归属与清理。这个插件做三件事：
+| 目标或参数 | 自动路由及边界 |
+|---|---|
+| 普通 HTTP(S) 文件 | Motrix 可用时优先 Motrix，否则 Direct；显式 engine 不跨引擎回退 |
+| 普通 HTTP(S) 文件 + expected_sha256 | 首次选择 Direct；不先向其他引擎提交 |
+| magnet / .torrent | 仅 Motrix；桥接未就绪时报告引擎不可用 |
+| 视频页面 | yt-dlp；支持 quality、format、subtitles、playlist |
+| Hugging Face 仓库 | hf CLI；支持 repo_type、revision、include，优先只取需要的文件 |
+| GitHub release / archive / raw 文件 | 支持文件直链；GitHub 镜像默认关闭，单次显式 `github_mirror=true` |
+| GitHub 仓库主页、包管理器资源 | 返回 E_UNSUPPORTED；包管理器仅做只读诊断 |
 
-1. **一个入口**：`download` 按目标类型自动选引擎，你只给 URL 和保存目录。
-2. **真正用上本机加速器**：普通文件走 Motrix（MDXP 多连接 + 代理），视频走 yt-dlp，HF 仓库走 `hf` CLI，`magnet` / `.torrent` 交给 Motrix。
-3. **拦住写盘下载**：`tools/pre-execute` 默认 deny 掉用 shell 写文件的下载命令，把 agent 引到 `download`；只读探测（`curl -I`、`--spider`、`yt-dlp --skip-download`）照常放行。
+提交结果未知时保留 `submission_unknown`，不自动重提、不切换引擎；显式引擎失败也不自动改投其他引擎，避免重复下载。FTP 等非 HTTP(S) 传输依赖 Motrix，自带 Direct 不承诺支持。
 
-每个下载任务都有 `task_ref`，可以查进度、暂停、恢复、取消、清理，且**只在发起它的会话里可见**。
+## 下载任务中心
 
-## 四个引擎
+顶部「下载」入口与插件详情共用页面：原五个配置分类（总览、下载、策略、引擎、安全）保留，另设 Operations 总览、实时任务、历史与诊断三个视图。
 
-| 目标 | 引擎 | 行为 |
-| --- | --- | --- |
-| 普通 URL / 文件直链 | **Motrix** → 回退 **Direct** | Motrix 可用时优先（多连接 + 代理）；不可用才回退内置直连 |
-| `magnet:` / `.torrent` | **Motrix** | 只交给 Motrix，不自动拉起客户端 |
-| 视频页面（B 站 / YouTube / Vimeo …） | **yt-dlp** | 只交给 yt-dlp，不做跨引擎回退 |
-| Hugging Face 仓库 | **hf CLI** | 支持 `repo_type` / `revision` / `include` |
+- 展示任务状态、真实进度 / 字节 / 速度 / ETA、路径、错误与允许动作；支持引擎、状态、创建时间过滤与有界分页。
+- 未知指标显示未知，真实的 0 保留；总速度来自当前任务缓存，带采样时间与陈旧性，不代表网卡带宽。
+- 引擎健康、全局队列容量与恢复超额另列；资源为宿主进程 memory，CPU 尚未采集。
+- 浏览器端采用正式认证 owner 用户级管理，Agent 工具保持 Session 隔离。
+- 任务路由 `/api/dsh-download-nexus/tasks` 对写入执行严格 Origin / Host / Fetch Metadata、动作、确认与 body 检查；POST 响应未知时只用 GET 核对并保留人工锁，不重放动作。
 
-回退只对普通 URL 生效。视频与 HF 不会因为 Motrix 不可用就切到别的引擎；显式指定 `engine` 时也不回退 —— 这是刻意的：下错东西比失败更麻烦。
+## 持久化与重载
 
-## 工具
-
-| 工具 | 用途 |
-| --- | --- |
-| `download` | 发起下载。`url` + `save_dir` 必填，其余按需（`engine`、`filename`、`headers`、`quality`、`include`、`cookies_from_browser` …） |
-| `download_status` | 查单个任务详情（可等待），或列出本会话全部任务 |
-| `download_control` | `pause` / `resume` / `cancel` / `purge`（`purge` 要 `confirm: true`，会删文件） |
-| `download_doctor` | 诊断引擎可用性、本地代理、Motrix 端点、镜像配置；也能只读探测某个 URL 是否被 SSRF 策略放行 |
-| `motrix_provision` | 只读检测 / 启动已装的 Motrix。`install` 需用户亲口确认后才执行，不绕过 SmartScreen 与 UAC |
+- 账本优先使用宿主正式 `storageDomain`（`download_nexus/version=1` 单快照）；仅在初始化时没有合适服务才选独立本地 fallback。
+- 已有后端损坏、版本不匹配或写入结果未知时保留原件并显式报错，不悄悄换库。
+- 账本加载、schema 校验与恢复完成前不开放下载；外部提交前先保存意图。
+- 重载后只按已知原生 ID 查询、对账，不重新提交；已知 ID 明确缺失时持久标记 `interrupted / needs_confirmation / native_gone`。
+- 账本使用白名单，不保存 Authorization、Cookie、浏览器登录信息、Motrix localToken、token、完整带凭据 URL 或原始 stderr。
+- 卸载时同步停止 admission，取消排队并通知自有流 / 进程，等待真实 I/O、child.close 与已启动的清理，再保存并关闭 store；不会隐式删除用户文件、账本或外部 Motrix 任务。
 
 ## 配置
 
-配置写在宿主插件的 `cordis.patch.yml` 里，**保存后重启 DSH 生效**。也可以直接在「下载」页签的配置中心里改（顶部保存 + 滚动时底部悬浮条，同一份草稿）。
+配置草稿通过宿主 settings schema / revision 保存；`cordis.patch.yml` 的 `config` 整段替换，不做深合并。目录示例请替换成实际可用路径。
 
-| 键 | 默认 | 说明 |
-| --- | --- | --- |
-| `toolPrefix` | `''` | 工具名前缀。空 = `download`，设成 `conductor_` 可与旧插件共存 |
-| `defaultSaveDir` | `<主目录>/Downloads` | 默认落盘目录 |
-| `allowedRoots` | `[<主目录>/Downloads]` | 允许写入的根目录白名单；默认目录始终包含且不可删 |
-| `connections` | `16` | Motrix 连接数（1–16） |
-| `maxBytes` | `21474836480` | 单文件上限，默认 20 GiB |
-| `requestTimeoutMs` | `60000` | 单次请求超时 |
-| `pollMs` | `500` | 进度轮询间隔 |
-| `maxWaitSeconds` | `3600` | `download_status(wait)` 最长等待 |
-| `proxyCandidates` | `[7890, 31181]` | 本机代理候选端口，只连回环地址 |
-| `hfMirror` / `useHfMirror` | `https://hf-mirror.com` / `false` | HF 镜像；启用时注入 `HF_ENDPOINT` 并剥离 token |
-| `githubMirrorBase` / `githubMirrorDefault` | `https://ghfast.top/` / `false` | GitHub 直链镜像；显式 opt-in |
-| `ytdlpPath` / `hfPath` | `yt-dlp` / `hf` | 可执行文件路径，留空即用 PATH |
-| `allowShell` | `false` | 逃生舱：放行 shell 写盘下载（环境变量 `DSH_DOWNLOAD_ALLOW_SHELL=1` 可强制开启） |
-| `allowExecutable` | `false` | 允许下载可执行扩展名 |
-| `allowBrowserCookies` | `false` | 允许读浏览器 cookies（仅视频站） |
-| `guardFailClosed` | `true` | 守卫评估异常时拒绝可疑下载命令 |
+```yaml
+config:
+  toolPrefix: ''
+  defaultSaveDir: 'C:/Downloads'
+  allowedRoots:
+    - 'C:/Downloads'
+  connections: 16
+  maxBytes: 21474836480
+  allowExecutable: false
+  allowShell: false
+  guardFailClosed: true
+  allowBrowserCookies: false
+  useHfMirror: false
+```
+
+`allowedRoots` 经 realpath 校验，拒绝目录穿越、UNC、设备 / ADS 路径与不允许的链接。GitHub / HF 镜像默认关闭或按原配置显式开启，启用时剥离相关凭据；浏览器 cookies 默认关闭；包管理器诊断只读现有 registry，不修改 pip / npm / cargo 全局配置。
 
 ## 安全边界
 
-这些保护由 Host 代码强制执行，配置页不提供关闭开关：
+保留逐跳 SSRF / DNS / 出站策略、敏感 header stripping、保存根与链接检查、大小预算、Watchdog、任务归属与 shell 下载守卫；每次 Direct 重试 / 续传继续执行同一策略。Direct 直连复核 socket.remoteAddress，代理及 Motrix / 外部 CLI 的实际目标由其自身连接，不外推 Direct 的连接保证。Motrix 自动部署保留固定版本官方包及 hash 核对、既有安装 / 进程保护与明确确认，不会随 0.7.0 升级引擎或覆盖正在运行的 Motrix。
 
-- **SSRF 拦截**：回环 / 私网 / 链路本地 / 云元数据地址在引擎前拒绝；重定向逐跳重新过策略；跨域重定向剥掉敏感头。代理 fake-ip 例外仅限本机代理。
-- **目录白名单**：写入前做 `realpath` + 边界校验，`..` 与符号链接逃逸都会被消掉；默认目录自动加入白名单。
-- **Session 隔离**：`task_ref` 只在发起它的会话可见，跨会话查询返回 `E_NOT_FOUND`。
-- **Guard 默认 deny**：`curl -o` / `wget` / `iwr -OutFile` / `aria2c` / `yt-dlp` 写盘命令、`bitsadmin` / `certutil -urlcache` / `mshta` / `python -c` / `node -e` 内联下载，一律拦下。
-- **资源限制**：并发、单文件大小、等待时长都有上限，超限任务会被 watchdog 清理。
+## 兼容性
+
+- 兼容目标为 DSH 0.2.2-rc.1（依据固定官方 API 源码核实）；0.7.0 的实际开发与验收宿主为 0.2.2-rc.5。
+- 插件不要求另装或升级宿主，也不引入新的运行时依赖。
+
+## 验证状态
+
+- 全量测试（`npm test`）：575 例 / 574 通过 / 0 失败 / 1 跳过（升级前既有的宿主 symlink 权限限制），exit 0。
+- 阶段独立验收覆盖 P0 基线审计、P1 统一运行时、P2 持久账本与恢复、P3 任务中心、P4 完整性与续传重试；双轴独立审查（标准 / 规格）均已执行。
+- 正式 storage / Cordis 模块 smoke、隔离 profile 安装与实际桌面 profile 安装均已留有记录。
+
+## 已知限制
+
+- **无原生 ID 的提交未知场景**：Motrix 提交响应丢失且未取得原生 ID 时，保留 `submission_unknown`，不重提、不按相似任务认领；确定性的只读对账 / 归属绑定尚未实现（内部编号 R09）。
+- **真实 Motrix 桥**：本次开发环境未连通 Motrix 桥，相关路径以受控 fixture 与只读协议研究覆盖，未以 fixture 冒充真机通过。
+- **上游 stream / service 错误**：曾出现的 HTTP/2 stream failed 与 service temporarily unavailable 已做只读诊断，根因未确定，且未建立与本插件的因果关系，因此没有在此宣称已修复。
+- 宿主 rc.1 未实机运行；外网 hf / yt-dlp 下载未纳入本次验收。
 
 ## 文档
 
-- [CHANGELOG.md](CHANGELOG.md) — 每个版本改了什么、为什么
-- [docs/ui/](docs/ui/) — 视觉验收清单与对比度回归报告
+0.7.0 的设计与验收文档在 [`docs/0.7.0/`](docs/0.7.0)：
 
-## 开发
-
-```bash
-npm test                          # 219 例：单元 + 结构守卫 + 渲染烟测 + 对比度审计
-node scripts/contrast-audit.mjs   # 只跑配色对比度（WCAG 2.1，深/浅壁纸各算一次）
-```
-
-客户端是手写的单文件 React（`lib/client.js`，走 `window.__ModuleLoader__.load`），样式内联在同一个具名模板字符串里；改样式不用重启 DSH（`ensureStyle` 会比对内容后重插），改逻辑要重装 tarball。
-
-## 致谢
-
-这个插件站在别人的肩膀上：
-
-- ⭐ [DeepSeek Harness](https://github.com/deepseek-ai) —— 插件契约、`tools/pre-execute` 钩子与配置中心那一套注入点
-- ⭐ [Motrix](https://github.com/agalwood/Motrix) —— 多连接下载与 `magnet` / `.torrent` 的落地
-- ⭐ [yt-dlp](https://github.com/yt-dlp/yt-dlp) —— 视频页面解析与字幕
-- ⭐ [huggingface/huggingface_hub](https://github.com/huggingface/huggingface_hub) —— `hf` CLI 与仓库级 `include` / `revision`
-- ⭐ [hf-mirror.com](https://hf-mirror.com) · [ghfast.top](https://ghfast.top) —— 国内直连的镜像选项，默认关闭、显式 opt-in
+- [architecture.md](docs/0.7.0/architecture.md) — 模块边界、引擎接口与运行时结构
+- [state-machine.md](docs/0.7.0/state-machine.md) — 任务状态机与允许动作
+- [persistence-recovery.md](docs/0.7.0/persistence-recovery.md) — 账本格式、重载恢复与对账规则
+- [engine-contract.md](docs/0.7.0/engine-contract.md) — 四引擎统一契约
+- [operations-center.md](docs/0.7.0/operations-center.md) — 下载任务中心的数据口径与交互
+- [security-audit.md](docs/0.7.0/security-audit.md) — 安全边界审计
+- [test-report.md](docs/0.7.0/test-report.md) — 测试与验收证据
+- [acceptance-matrix.md](docs/0.7.0/acceptance-matrix.md) — 需求条目与验收状态对照
+- [known-limitations.md](docs/0.7.0/known-limitations.md) — 已知限制与后续项
+- [host-compatibility.md](docs/0.7.0/host-compatibility.md) — 宿主版本兼容范围
+- [release-acceptance.md](docs/0.7.0/release-acceptance.md) — 打包与发布验收记录
 
 ## 许可证
 
-[MIT](LICENSE) © 2026 zeki520
+MIT，保留既有 repository / homepage / bugs 元数据。完整许可见 [LICENSE](LICENSE)，版本变更见 [CHANGELOG](CHANGELOG.md)。

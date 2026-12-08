@@ -12,10 +12,19 @@ function formatSpeed(bps) {
   return `${formatBytes(n)}/s`
 }
 
+function formatProgress(value) {
+  return typeof value === 'number' && Number.isFinite(value) ? `${value}%` : '进度未知'
+}
+
 function statusLabel(status) {
   return (
     {
       queued: '排队中',
+      starting: '启动中',
+      verifying: '校验中',
+      failed: '失败',
+      interrupted: '已中断',
+      submission_unknown: '提交结果未知',
       fetching_metadata: '获取元数据',
       downloading: '下载中',
       paused: '已暂停',
@@ -49,13 +58,13 @@ function renderDownload(_args, value, cfg) {
     lines.push(`✅ 下载完成（${value.engine}）`)
     lines.push(`文件：${task.final_path || value.final_path || '(未报告路径)'}`)
     if (task.bytes_done) lines.push(`大小：${formatBytes(task.bytes_done)}`)
-  } else if (task.status === 'error') {
+  } else if (task.status === 'error' || task.status === 'failed') {
     lines.push(`❌ 下载失败（${value.engine}）`)
     if (task.error) lines.push(`错误：${task.error}`)
   } else {
     lines.push(`⬇️ 已提交下载（${value.engine}）`)
     lines.push(`任务：${value.task_ref}`)
-    lines.push(`状态：${statusLabel(task.status)} · ${Number(task.progress) || 0}%`)
+    lines.push(`状态：${statusLabel(task.status)} · ${formatProgress(task.progress)}`)
     if (task.bytes_total) lines.push(`进度：${formatBytes(task.bytes_done)} / ${formatBytes(task.bytes_total)}`)
     const speed = formatSpeed(task.speed_bps)
     if (speed) lines.push(`速度：${speed}`)
@@ -75,21 +84,25 @@ function renderStatus(_args, value) {
   if (Array.isArray(value.tasks)) {
     const lines = ['📋 当前会话的下载任务']
     if (value.stats) {
-      lines.push(
-        `全局速度：${formatSpeed(value.stats.downloadSpeed) || '0 B/s'} · 活跃 ${value.stats.activeTasks || 0} · 等待 ${value.stats.waitingTasks || 0}`,
-      )
+      const states = value.stats.by_status
+      const active = states ? ['starting', 'downloading', 'verifying'].reduce((sum, key) => sum + (states[key] || 0), 0) : value.stats.activeTasks
+      const queued = states ? states.queued : value.stats.waitingTasks
+      const speed = states ? value.stats.speed_bps : value.stats.downloadSpeed
+      lines.push(`当前会话缓存速度：${speed === 0 ? '0 B/s' : formatSpeed(speed) || '未采集'} · 活跃 ${active ?? '—'} · 等待 ${queued ?? '—'}`)
     }
+    if (Number.isInteger(value.total)) lines.push(`符合筛选：${value.total} 项`)
+    if (value.next_cursor) lines.push(`下一页 cursor：${value.next_cursor}`)
     if (value.tasks.length === 0) lines.push('（还没有本插件签发的任务）')
     for (const task of value.tasks) {
       lines.push(
-        `- ${task.task_ref} · ${task.engine} · ${statusLabel(task.status)} ${task.progress || 0}% · ${task.name || task.final_path || ''}`,
+        `- ${task.task_ref} · ${task.engine} · ${statusLabel(task.status)} ${formatProgress(task.progress)} · ${task.name || task.final_path || ''}`,
       )
     }
     return textBlock(lines.join('\n'))
   }
   const task = value.task || {}
   const lines = [
-    `${task.status === 'completed' ? '✅' : '⬇️'} ${statusLabel(task.status)} · ${task.progress || 0}%（${value.engine}）`,
+    `${task.status === 'completed' ? '✅' : '⬇️'} ${statusLabel(task.status)} · ${formatProgress(task.progress)}（${value.engine}）`,
     `任务：${value.task_ref}`,
   ]
   if (task.name) lines.push(`文件：${task.name}`)
@@ -177,6 +190,13 @@ export function createTools({ conductor, cfg, provisioning }) {
         url: { type: 'string', description: '要下载的 URL、magnet 链接或 .torrent URL' },
         save_dir: { type: 'string', description: `必填：下载到哪个目录（默认 ${cfg.defaultSaveDir}，必须在允许根目录内）` },
         filename: { type: 'string', description: '另存文件名（仅单文件 HTTP/HTTPS 下载；不要带路径）' },
+        expected_sha256: {
+          type: 'string',
+          minLength: 64,
+          maxLength: 64,
+          pattern: '^[0-9a-fA-F]{64}$',
+          description: '可选预期 SHA-256，严格 64 位十六进制（大小写均可，不接受前后空白）。仅普通 HTTP/HTTPS 单文件的 Direct 完整性校验；auto 首次路由 Direct。格式非法 E_TARGET，显式其他引擎或非普通资源 E_UNSUPPORTED；省略保持原行为。',
+        },
         headers: {
           type: 'object',
           additionalProperties: { type: 'string' },
@@ -234,12 +254,18 @@ export function createTools({ conductor, cfg, provisioning }) {
   const status = {
     name: toolName(cfg, 'download_status'),
     description:
-      '查询本插件签发的下载任务：给 task_ref 查详情并可等待；不给 task_ref 列出当前会话任务和 Motrix 全局速度。',
+      '查询本插件签发的下载任务：给 task_ref 查详情并可等待；不给 task_ref 按引擎、状态、时间与游标分页列出当前会话任务及缓存速度。',
     parameters: {
       type: 'object',
       additionalProperties: false,
       properties: {
-        task_ref: { type: 'string', description: 'download 返回的 task_ref，例如 motrix:<uuid> 或 direct:<uuid>' },
+        task_ref: { type: 'string', description: 'download 返回的稳定 task_ref' },
+        engine: { type: 'string', enum: ['motrix', 'direct', 'ytdlp', 'hf'] },
+        status: { anyOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }], description: 'queued / starting / downloading / verifying / paused / completed / failed / cancelled / interrupted / submission_unknown' },
+        from: { anyOf: [{ type: 'number' }, { type: 'string' }], description: '创建时间闭区间起点，epoch-ms 或 ISO8601' },
+        until: { anyOf: [{ type: 'number' }, { type: 'string' }], description: '创建时间闭区间终点，epoch-ms 或 ISO8601' },
+        cursor: { type: 'string', description: '上页返回的 opaque next_cursor；筛选变化时清除' },
+        limit: { type: 'integer', minimum: 1, maximum: 100, default: 50 },
         wait_seconds: { type: 'integer', minimum: 0, maximum: 3600, default: 0, description: '最多等待完成的秒数' },
       },
     },

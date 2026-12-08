@@ -70,23 +70,25 @@ function probeReason(error) {
 }
 
 function numberOrNull(value) {
+  if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return null
   const n = Number(value)
-  return Number.isFinite(n) ? n : null
+  return Number.isFinite(n) && n >= 0 ? n : null
 }
 
 export function projectTask(raw) {
   const task = raw && typeof raw === 'object' ? raw : {}
   const total = numberOrNull(task.bytesTotal)
-  const done = numberOrNull(task.bytesDone) ?? 0
+  const done = numberOrNull(task.bytesDone)
+  const progress = numberOrNull(task.progress)
   return {
     taskId: String(task.id || task.taskId || ''),
     type: String(task.type || ''),
     name: String(task.name || ''),
     status: String(task.status || 'queued'),
-    progress: total && total > 0 ? Math.max(0, Math.min(100, Math.round((done / total) * 1000) / 10)) : Number(task.progress) || 0,
+    progress: total > 0 && done !== null ? Math.min(100, Math.round((done / total) * 1000) / 10) : progress === null ? null : Math.min(100, progress),
     bytesDone: done,
     bytesTotal: total,
-    speedBps: numberOrNull(task.speedBps) ?? 0,
+    speedBps: numberOrNull(task.speedBps),
     etaSec: numberOrNull(task.etaSec),
     saveDir: String(task.saveDir || ''),
     finalPath: typeof task.finalPath === 'string' ? task.finalPath : '',
@@ -108,12 +110,14 @@ export function createMotrixEngine({ cfg, env = process.env, fetchImpl = globalT
   }
 
   async function rpc(method, params = {}, { timeoutMs = RPC_TIMEOUT_MS, signal, retryAuth = true } = {}) {
+    if (signal?.aborted) throw new ConductorError('E_CANCELLED', '下载已取消')
     const current = await ensureEndpoint()
     if (!current) {
       throw new ConductorError('E_ENGINE_UNAVAILABLE', 'Motrix 桥未运行（找不到 bridge/endpoint.json）', {
         hint: '请先打开 Motrix 2.x，并确认“设置 → 浏览器桥接”已开启。',
       })
     }
+    if (signal?.aborted) throw new ConductorError('E_CANCELLED', '下载已取消')
     const body = JSON.stringify({ jsonrpc: '2.0', id: nextId++, method, params })
     const unconfirmed = (options) => method === 'download/add' ? unknownSubmission(options) : options
     let response
@@ -163,13 +167,13 @@ export function createMotrixEngine({ cfg, env = process.env, fetchImpl = globalT
   return {
     id: 'motrix',
     label: 'Motrix / aria2',
-    capabilities: { pause: true, resume: true, purge: true, list: true, multipleFiles: true, resumeFromBreak: true },
+    capabilities: { pause: true, resume: true, cancel: true, purge: true, list: true, multipleFiles: true, resumeFromBreak: true },
     accepts(target) {
       return target.kind === 'url' || target.kind === 'magnet' || target.kind === 'torrent'
     },
-    async probe() {
+    async probe({ signal } = {}) {
       try {
-        const stats = await rpc('stats/get', {}, { timeoutMs: PROBE_TIMEOUT_MS })
+        const stats = await rpc('stats/get', {}, { timeoutMs: PROBE_TIMEOUT_MS, signal })
         return { available: true, detail: `aria2 在线（活跃 ${Number(stats?.activeTasks) || 0}）` }
       } catch (error) {
         return { available: false, detail: error.message, reason: probeReason(error) }
@@ -180,7 +184,7 @@ export function createMotrixEngine({ cfg, env = process.env, fetchImpl = globalT
       if (!current) return { endpointFile: endpointPath(env), connected: false }
       return { endpointFile: current.file, port: current.port, connected: true }
     },
-    async submit({ target, saveDir, filename, headers, proxy, connections, torrentBase64, idempotencyKey }) {
+    async submit({ target, saveDir, filename, headers, proxy, connections, torrentBase64, idempotencyKey, signal }) {
       const params = { saveDir }
       if (target.kind === 'url') {
         params.kind = 'url'
@@ -201,11 +205,12 @@ export function createMotrixEngine({ cfg, env = process.env, fetchImpl = globalT
       if (proxy) params.proxy = proxy
       if (Number.isInteger(connections) && connections > 0 && connections <= 16) params.connections = connections
       if (idempotencyKey) params.idempotencyKey = idempotencyKey
-      const raw = await rpc('download/add', params)
+      const raw = await rpc('download/add', params, { signal })
       const taskId = raw?.id || raw?.taskId
       const validId = (typeof taskId === 'string' && taskId.trim().length > 0)
         || (typeof taskId === 'number' && Number.isFinite(taskId) && taskId !== 0)
-      if (!validId) throw new ConductorError('E_ENGINE_REJECTED', 'Motrix 没有返回有效任务 ID', unknownSubmission())
+      const representable = validId && /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(String(taskId))
+      if (!representable) throw new ConductorError('E_ENGINE_REJECTED', 'Motrix 没有返回有效任务 ID', unknownSubmission())
       const task = projectTask(raw)
       return { nativeId: task.taskId, task }
     },

@@ -48,10 +48,12 @@ function assertInclude(include) {
 export function createHfEngine({ cfg, env = process.env, runProcImpl = runProc }) {
   const tasks = new Map()
 
-  async function probe() {
+  async function probe({ signal, onSpawn } = {}) {
     try {
+      if (signal?.aborted) throw new ConductorError('E_CANCELLED', '探测已取消')
       if (path.isAbsolute(cfg.hfPath)) await fs.access(cfg.hfPath)
-      else await runProcImpl({ command: cfg.hfPath, args: ['--help'], timeoutMs: 6000 })
+      else await runProcImpl({ command: cfg.hfPath, args: ['--help'], timeoutMs: 6000, signal, onSpawn })
+      if (signal?.aborted) throw new ConductorError('E_CANCELLED', '探测已取消')
       return { available: true, detail: `hf CLI 可用（mirror ${cfg.useHfMirror ? 'on' : 'off'}）` }
     } catch (error) {
       const detail = error.message
@@ -65,7 +67,7 @@ export function createHfEngine({ cfg, env = process.env, runProcImpl = runProc }
   return {
     id: 'hf',
     label: 'Hugging Face',
-    capabilities: { pause: false, resume: true, purge: false, list: true, multipleFiles: true, resumeFromBreak: true },
+    capabilities: { pause: false, resume: false, cancel: false, purge: false, list: true, multipleFiles: true, resumeFromBreak: true },
     accepts(target) {
       return target.kind === 'hf'
     },

@@ -40,7 +40,7 @@ export function parseYtdlpProgress(line) {
     progress: Math.max(0, Math.min(100, pct)),
     bytesTotal: total,
     bytesDone: total ? Math.round((pct / 100) * total) : null,
-    speedBps: m[4] ? parseSize(m[4], m[5]) : 0,
+    speedBps: m[4] ? parseSize(m[4], m[5]) : null,
   }
 }
 
@@ -87,31 +87,38 @@ export function createYtdlpEngine({ cfg, runProcImpl = runProc }) {
   let probedAt = 0
   let probeResult = null
 
-  async function probe() {
-    if (probeResult && Date.now() - probedAt < 60_000) return probeResult
-    probedAt = Date.now()
+  async function probe({ signal, onSpawn, force = false } = {}) {
+    if (signal?.aborted) throw new ConductorError('E_CANCELLED', '探测已取消')
+    if (!force && probeResult && Date.now() - probedAt < 60_000) return probeResult
+    const startedAt = Date.now()
+    let result
     try {
       if (path.isAbsolute(cfg.ytdlpPath)) {
         await fs.access(cfg.ytdlpPath)
-        probeResult = { available: true, detail: cfg.ytdlpPath }
+        result = { available: true, detail: cfg.ytdlpPath }
       } else {
-        const out = await runProcImpl({ command: cfg.ytdlpPath, args: ['--version'], timeoutMs: 6000 })
-        probeResult = { available: true, detail: `yt-dlp ${out.stdout.trim().slice(0, 40)}` }
+        const out = await runProcImpl({ command: cfg.ytdlpPath, args: ['--version'], timeoutMs: 6000, signal, onSpawn })
+        result = { available: true, detail: `yt-dlp ${out.stdout.trim().slice(0, 40)}` }
       }
+      if (signal?.aborted) throw new ConductorError('E_CANCELLED', '探测已取消')
     } catch (error) {
+      // A health-observer timeout must not poison the download route's old cache.
+      if (signal?.aborted) throw new ConductorError('E_CANCELLED', '探测已取消')
       const detail = error.message
       let reason = 'unknown'
       if (error.code === 'ENOENT' || /not found|is not recognized|找不到|命令不存在/i.test(detail)) reason = 'cli-missing'
       else if (/超时|timeout/i.test(detail)) reason = 'timeout'
-      probeResult = { available: false, detail, reason }
+      result = { available: false, detail, reason }
     }
-    return probeResult
+    probedAt = startedAt
+    probeResult = result
+    return result
   }
 
   return {
     id: 'ytdlp',
     label: 'yt-dlp',
-    capabilities: { pause: false, resume: true, purge: false, list: true, multipleFiles: true, resumeFromBreak: true },
+    capabilities: { pause: false, resume: false, cancel: false, purge: false, list: true, multipleFiles: true, resumeFromBreak: true },
     accepts(target) {
       return target.kind === 'video'
     },

@@ -93,7 +93,52 @@ test('tool errors become actionable text, not thrown exceptions', async () => {
   assert.match(text, /怎么办/)
 })
 
-test('plugin apply registers tools, a prepended hook and a prompt section', () => {
+// Only these legacy entry fixtures need a mounted provider. Keep their
+// original assertions and never open the user's fallback ledger in tests.
+function withEntryStorage(ctx) {
+  let snapshot
+  const provider = {
+    async open(spec) {
+      snapshot ??= structuredClone(spec.global.initial)
+      return {
+        global: {
+          async get() { return structuredClone(snapshot) },
+          async set(value) { snapshot = structuredClone(value) },
+        },
+        async close() {},
+      }
+    },
+  }
+  const get = ctx.get.bind(ctx)
+  const inject = ctx.inject?.bind(ctx)
+  const effect = ctx.effect.bind(ctx)
+  const root = []
+  const own = (disposers, release) => {
+    let pending
+    const dispose = () => pending ||= Promise.resolve().then(() => typeof release === 'function' ? release() : release?.dispose?.())
+    disposers.push(dispose)
+    return dispose
+  }
+  ctx.get = (name) => name === 'storageDomain' ? provider : get(name)
+  ctx.effect = (factory) => own(root, effect(factory))
+  ctx.inject = (required, callback) => {
+    if (required.length !== 1 || required[0] !== 'storageDomain') return inject?.(required, callback)
+    const disposers = []
+    const scoped = Object.create(ctx)
+    scoped.effect = (factory) => own(disposers, factory())
+    const ready = Promise.resolve().then(() => callback(scoped)).then((dispose) => {
+      if (typeof dispose === 'function') own(disposers, dispose)
+    })
+    let pending
+    return {
+      then: ready.then.bind(ready),
+      dispose: () => pending ||= Promise.all(disposers.map((dispose) => dispose())).then(() => {}),
+    }
+  }
+  return () => Promise.all(root.map((dispose) => dispose())).then(() => {})
+}
+
+test('plugin apply registers tools, a prepended hook and a prompt section', async (t) => {
   const tools = []
   const hooks = []
   const sections = []
@@ -123,7 +168,8 @@ test('plugin apply registers tools, a prepended hook and a prompt section', () =
     },
   }
 
-  const dispose = apply(ctx, {
+  t.after(withEntryStorage(ctx))
+  await apply(ctx, {
     toolPrefix: 'conductor_',
     defaultSaveDir: tmp,
     allowedRoots: [tmp],
@@ -146,7 +192,7 @@ test('plugin apply registers tools, a prepended hook and a prompt section', () =
   assert.match(sections[0].text, /conductor_download/)
 })
 
-test('status route registers behind connection.admit and is disposed with the plugin', () => {
+test('status route registers behind connection.admit and is disposed with the plugin', async (t) => {
   const effects = []
   let route = null
   let routeDisposed = false
@@ -180,16 +226,15 @@ test('status route registers behind connection.admit and is disposed with the pl
       })
     },
   }
-  apply(ctx, { toolPrefix: '', defaultSaveDir: tmp, allowedRoots: [tmp] })
+  t.after(withEntryStorage(ctx))
+  await apply(ctx, { toolPrefix: '', defaultSaveDir: tmp, allowedRoots: [tmp] })
   assert.equal(route.path, '/api/dsh-download-nexus/status')
   assert.equal(typeof route.handler, 'function')
-  for (const dispose of effects) {
-    if (typeof dispose === 'function') dispose()
-  }
+  await Promise.all(effects.filter((dispose) => typeof dispose === 'function').map((dispose) => dispose()))
   assert.equal(routeDisposed, true)
 })
 
-test('status route denies when connection.admit rejects', async () => {
+test('status route denies when connection.admit rejects', async (t) => {
   const effects = []
   let route = null
   const ctx = {
@@ -208,10 +253,11 @@ test('status route denies when connection.admit rejects', async () => {
       })
     },
   }
-  apply(ctx, { toolPrefix: '', defaultSaveDir: tmp, allowedRoots: [tmp] })
+  t.after(withEntryStorage(ctx))
+  await apply(ctx, { toolPrefix: '', defaultSaveDir: tmp, allowedRoots: [tmp] })
   const res = { statusCode: 0, headers: {}, setHeader(k, v) { this.headers[k] = v }, end(body) { this.body = body } }
   await route.handler({ method: 'GET', url: '/api/dsh-download-nexus/status?op=snapshot', headers: {} }, res)
   assert.equal(res.statusCode, 403)
   assert.match(res.body, /E_AUTH/)
-  for (const dispose of effects) if (typeof dispose === 'function') dispose()
+  await Promise.all(effects.filter((dispose) => typeof dispose === 'function').map((dispose) => dispose()))
 })

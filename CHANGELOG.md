@@ -1,11 +1,22 @@
 # Changelog
 
-## 0.6.12 — 2026-11-28
+## 0.7.0 — 2026-12-08
 
-- 总览页和引擎页的手动批量检测统一强制刷新；首次加载继续使用探测缓存。
-- Motrix 提交后遇到连接中断、非 JSON、非 401 HTTP 错误或缺少有效任务 ID 时，标记提交结果未知，并提示先核对 Motrix 任务列表后再重试；保持单次提交，不自动重提或转走 Direct。
-- 提交确认入口校验任务 ID，避免对象、布尔值或纯空白被字符串化后误报成功；查询与列表投影、明确 RPC 错误和既有 401 续鉴权行为保持原样。
-- 补充手动检测和提交确认的回归用例，完整测试 **219 项通过**。本地升级包由当前工作树打包；宿主视觉验收另行记录。
+统一下载运行时与任务恢复：Direct、Motrix、yt-dlp、Hugging Face 共用一个后台任务运行时，配合版本化持久账本、独立下载任务中心、下载完整性校验与有界重试。
+
+- 四引擎统一后台任务：稳定 task_ref、queued 查询/取消、统一 wait_seconds、FIFO 和 Session 归属；等待真实资源关闭后一次结算 lease。
+- 正式 storageDomain 优先（download_nexus/version=1），缺服务才 fallback；新增耐久提交意图、schema/version/预算、损坏保原件、mutation drain 和重载对账。Motrix submission_unknown 不自动重提或切换引擎，本地失去可信句柄则 interrupted。
+- 新增独立下载任务中心（总览 / 实时任务 / 历史与诊断），保留原五个配置 Tab。21-key DTO、真实 unknown/zero、过滤分页、全局 queue/health/Host memory 分口径；保留 0.6.12 的 Motrix unknown/nativeId 与 UI 手动 force:true 修复。
+- owner HTTP 正式 admit 并保留 live Peer；严格 Origin/Host/Fetch Metadata、16KiB/fatal UTF-8/body/action/confirm 检查，Agent 原 Session 不变。POST 未知只 GET 核对并保持人工锁，不自动重放。
+- Direct 严格 expected_sha256，仅普通 HTTP(S) 单文件；auto 首次选择 Direct，不支持 engine/target 在 submit 前失败。先耐久 verifying，再实际 FD SHA-256，最后 no-clobber 原子发布；hash 不符为 E_HASH_MISMATCH。
+- 同 worker Range 绑定有效 URL/query、可靠 ETag/LM、identity 编码和自有 BigInt part，严格校验 206 长度；200/416/表示变化共用预算安全重启。不跨 reload 接管 part，不开放 Direct 用户 pause/resume。
+- Direct 有限重试：3 总 attempt、250ms 指数退避与有限抖动、单等 5s/总等 15s，Retry-After honor-or-exit；永久错误和取消不重试。response.close 不替代 request/socket.close，取消/dispose 等真实 FD/进程/网络资源结束。
+- 修复 native waiting cancel、迟到完成、终态 byte cap、uncertain resume monitor、store UTF-8 预预算、关闭后 mutation、缺失速率伪装零及高位 inode 精度问题；旧断言和唯一基线 skip 保留。
+- 缺失 LICENSE 按固定公开树恢复原始 MIT 文本（Copyright (c) 2026 zeki520），未改变许可/作者；package 仅 version=0.7.0，未新增依赖或升级 Host/引擎。
+- P5-SPEC-R1：已知 nativeId 在恢复查询中明确缺失时，持久标记 interrupted/needs_confirmation/native_gone，双重载回归及独立定向 gate 通过。
+- 文档：README 改为中文主页 + 英文版 README.en.md；新增 docs/0.7.0/ 下的架构、状态机、持久化恢复、引擎契约、任务中心、安全审计、测试报告、验收矩阵与已知限制。
+- 公开声明的已知限制：无 nativeId 的提交未知场景保留 submission_unknown，不重提、不按相似任务认领，确定性只读对账尚未实现（内部编号 R09）；开发环境未连通真实 Motrix 桥；宿主 0.2.2-rc.1 未实机运行；曾出现的上游 HTTP/2 stream / service 错误经只读诊断根因未确定，且未建立与本插件的因果关系。
+- 全量 npm test：575 例 / 574 通过 / 0 失败 / 1 原有 symlink 权限 skip，5445.4089ms、exit 0；P0–P4 分阶段独立验收，双轴独立审查（标准 / 规格）已执行。
 
 ## 0.6.11 — 2026-11-18
 

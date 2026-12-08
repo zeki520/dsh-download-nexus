@@ -6,7 +6,7 @@ function now() {
   return Date.now()
 }
 
-function makeTask({ nativeId, url, saveDir, filename, bytes = 0, status, path = '', error = '' }) {
+function makeTask({ nativeId, url, saveDir, filename, bytes = 0, status, path = '', error = '', errorCode = '' }) {
   return {
     taskId: nativeId,
     type: 'direct',
@@ -20,7 +20,7 @@ function makeTask({ nativeId, url, saveDir, filename, bytes = 0, status, path = 
     saveDir,
     finalPath: path,
     error,
-    errorCode: error ? 'E_IO' : '',
+    errorCode: error ? errorCode || 'E_IO' : '',
     createdAt: now(),
     finishedAt: status === 'completed' || status === 'error' ? now() : null,
     infoHash: '',
@@ -32,26 +32,27 @@ function makeTask({ nativeId, url, saveDir, filename, bytes = 0, status, path = 
  * registry keeps the resulting task so status/list still work. It is the
  * fallback when Motrix is unavailable or the user explicitly chooses it.
  */
-export function createDirectEngine({ cfg, netPolicy }) {
+export function createDirectEngine({ cfg, netPolicy, downloadDirectImpl = downloadDirect }) {
   const tasks = new Map()
 
   return {
     id: 'direct',
     label: '直连 HTTP(S)',
-    capabilities: { pause: false, resume: false, purge: false, list: true, multipleFiles: false, resumeFromBreak: false },
+    capabilities: { pause: false, resume: false, purge: false, list: true, multipleFiles: false, resumeFromBreak: true },
     accepts(target) {
       return target.kind === 'url'
     },
-    async probe() {
+    async probe({ signal } = {}) {
+      if (signal?.aborted) throw new ConductorError('E_CANCELLED', '探测已取消')
       return { available: true, detail: '内置直连下载器' }
     },
-    async submit({ target, saveDir, filename, headers, proxy, signal, onProgress }) {
+    async submit({ target, saveDir, filename, headers, proxy, signal, onProgress, onPhase, expectedSha256 }) {
       if (target.kind !== 'url') {
         throw new ConductorError('E_ENGINE_REJECTED', `直连不接受 ${target.kind}`)
       }
       const nativeId = randomUUID()
       try {
-        const result = await downloadDirect({
+        const result = await downloadDirectImpl({
           url: target.url,
           saveDir,
           filename,
@@ -62,6 +63,8 @@ export function createDirectEngine({ cfg, netPolicy }) {
           timeoutMs: cfg.requestTimeoutMs,
           signal,
           onProgress,
+          onPhase,
+          expectedSha256,
           allowExecutable: cfg.allowExecutable,
         })
         const task = makeTask({
@@ -83,6 +86,7 @@ export function createDirectEngine({ cfg, netPolicy }) {
           filename: filename || '',
           status: 'error',
           error: error.message,
+          errorCode: error.code || 'E_IO',
         })
         tasks.set(nativeId, task)
         throw error
