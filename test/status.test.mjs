@@ -7,17 +7,22 @@ import { loadConfig } from '../lib/config.mjs'
 import { createStatusService } from '../lib/status.mjs'
 import { createStatusRoute } from '../lib/status-route.mjs'
 
-test('Config exposes 23 fields with the 14 editable fields volatile', () => {
+test('Config preserves 23 legacy fields and adds Direct resource settings and Motrix launch mode', () => {
   const value = Config({})
   const keys = Object.keys(value)
-  assert.equal(keys.length, 23)
+  assert.equal(keys.length, 30)
+  assert.equal(value.motrixStartMode.get(), 'on-demand')
+  assert.equal(loadConfig(Config({ motrixStartMode: 'manual' })).motrixStartMode, 'manual')
+  assert.equal(loadConfig(Config({ motrixStartMode: 'startup' })).motrixStartMode, 'startup')
+  assert.equal(loadConfig({ motrixStartMode: 'invalid' }).motrixStartMode, 'manual')
+  for (const key of ['directConnections', 'directParallelThresholdBytes', 'directMinSegmentBytes', 'httpGlobalConnections', 'httpHostConnections', 'directGlobalSpeedBps']) assert.equal(typeof value[key]?.get, 'function')
   assert.equal(typeof value.connections?.get, 'function')
   assert.equal(value.allowShell, false)
   assert.equal(value.allowExecutable, false)
   assert.equal(value.guardFailClosed, true)
   assert.equal(value.autoStartMotrix, false)
   assert.equal(value.toolPrefix, '')
-  assert.equal(value.defaultSaveDir.get(), 'C:\\Users\\97292\\Downloads')
+  assert.equal(value.defaultSaveDir.get(), path.join(os.homedir(), 'Downloads'))
 })
 
 test('legacy string numbers survive unwrap and loadConfig', () => {
@@ -57,7 +62,7 @@ const fakeConductor = {
     return {
       ok: true,
       version: '0.1.6',
-      allowed_roots: ['C:\\\\Users\\\\97292\\\\Downloads'],
+      allowed_roots: ['C:\\\\Users\\\\ExampleUser\\\\Downloads'],
       engines: {
         motrix: { available: false, detail: 'ECONNREFUSED' },
         direct: { available: true, detail: '内置直连' },
@@ -65,7 +70,7 @@ const fakeConductor = {
         hf: { available: false, detail: 'hf not found' },
       },
       accel: { proxy: 'http://127.0.0.1:7890', source: 'env' },
-      motrix: { connected: false, port: 16802, endpointFile: 'C:\\\\Users\\\\97292\\\\AppData\\\\Roaming\\\\Motrix\\\\bridge\\\\endpoint.json', error: 'ECONNREFUSED' },
+      motrix: { connected: false, port: 16802, endpointFile: 'C:\\\\Users\\\\ExampleUser\\\\AppData\\\\Roaming\\\\Motrix\\\\bridge\\\\endpoint.json', error: 'ECONNREFUSED' },
     }
   },
 }
@@ -198,3 +203,4 @@ test('bridge-missing is unknown, not a confirmed not-running state', async () =>
   const result = await status.probe(['motrix'])
   assert.equal(result.engines.motrix.state, 'failed')
 })
+

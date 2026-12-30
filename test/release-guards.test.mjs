@@ -23,7 +23,7 @@ test('dirty 归属：每个可编辑字段都有且只有一个负责页签', ()
   }
   assert.equal(owner.size, __test.EDITABLE.length, '页签映射里不该有 EDITABLE 之外的字段')
   // 执行路径渲染在引擎页，脏标记也必须落在引擎页
-  assert.deepEqual(Array.from(__test.TAB_FIELDS.engines || []), ['ytdlpPath', 'hfPath'])
+  assert.deepEqual(Array.from(__test.TAB_FIELDS.engines || []), ['motrixStartMode', 'ytdlpPath', 'hfPath'])
   assert.equal(Array.from(__test.TAB_FIELDS.download).includes('ytdlpPath'), false)
   assert.equal(Array.from(__test.TAB_FIELDS.download).includes('hfPath'), false)
 })
@@ -40,8 +40,8 @@ test('发行物：配置模板里不含个人绝对路径', () => {
 test('发行物：README 与源码不含个人绝对路径', () => {
   for (const rel of ['README.md', 'lib/client.js']) {
     const text = read(rel)
-    assert.equal(text.includes('97292'), false, `${rel} 仍残留开发机用户名`)
-    assert.equal(text.includes('F:\\dsh插件工作区'), false, `${rel} 仍残留开发机工作区路径`)
+    assert.equal(/[a-z]:[\\/]Users[\\/]\d{4,}/i.test(text), false, `${rel} 仍残留开发机用户名`)
+    assert.equal(text.includes('F:\\dsh'), false, `${rel} 仍残留开发机工作区路径`)
   }
 })
 

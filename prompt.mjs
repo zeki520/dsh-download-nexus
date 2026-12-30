@@ -11,13 +11,15 @@ export function createPromptSection({ cfg }) {
 
 当用户让你下载文件、视频、模型或 BT 资源时，优先使用 ${download} 工具，而不是在 shell 里运行 curl/wget/aria2c/yt-dlp/hf download。那些会写文件的 shell 命令会被插件拦截；只读的 curl -I/--spider 仍可用来探测连通性。
 
+多文件使用 ${toolName(cfg, 'download_batch')}，传 save_dir 和 items（每项含 url，可选 filename、engine 等），每批至多 20 项。逐项核对 task_ref；不重交整批。独立 aria2 仅在指定 engine=aria2 时启动，用于 HTTP(S) 文件。Direct 可按 allowed_actions 暂停和恢复，非分段资源可能从头重下。
+
 ## 硬规则
 1. save_dir 必填。用户第一次给过目录后就复用，不要每轮再问；没给就用 ${cfg.defaultSaveDir}。不要省略这个参数。
 2. 不要在 shell 里用 curl/wget/Invoke-WebRequest -OutFile/Start-BitsTransfer/aria2c/yt-dlp 下载并写盘。会被 deny；改用 ${download}。
 3. 不要手拼视频、Hugging Face、GitHub 的猜测地址；把用户给的原始 URL 或 repo 交给工具，由工具分类。
 4. 大文件（>100 MB）把 wait_seconds 设为 0，先拿到 task_ref，再用 ${status} 轮询；小文件可以 wait_seconds 30。
 5. 完成时必须报告 final_path（以及 saved_to）。如果任务还在下载，报告 task_ref、进度、速度和预计剩余时间，不要说“已完成”。
-6. magnet 和 .torrent 只能交给 Motrix；如果返回 E_ENGINE_UNAVAILABLE，说明 Motrix 桥没开，让用户打开 Motrix 2.x 的浏览器桥接。
+6. magnet 和 .torrent 只能交给 Motrix；启动方式由引擎管理设置。若返回 E_ENGINE_UNAVAILABLE，请根据错误检查安装、运行状态和浏览器桥接，勿重复提交。
 7. Hugging Face 仓库用 hf 引擎，给 repo（owner/name）、repo_type、revision、include；不要整仓乱拉，能 include 就 include。
 8. 视频页面用 ytdlp 引擎；给 quality（best/1080/720/480/audio）和 save_dir。需要登录态的站点用 cookies_from_browser，不要向用户索要账号密码。
 9. 失败最多重试一次；连续失败就把原始错误码和错误信息交回用户。不要自行换域名、换镜像或改 URL；GitHub 直链默认不走镜像，只有用户明确同意时才传 github_mirror:true。

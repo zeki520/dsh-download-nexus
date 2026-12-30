@@ -67,13 +67,20 @@ export async function apply(ctx, config = {}) {
     ownEffect(scope, () => stop)
     try {
       store = openTaskStore({ storageDomain })
-      conductor = createConductor({ cfg, store, env: process.env, platform: process.platform })
+      let provisioning
+      conductor = createConductor({ cfg, store, env: process.env, platform: process.platform,
+        startMotrix: () => provisioning.start({ automatic: true }),
+      })
       await conductor.ready
       if (disposed || stopped) {
         await stop()
         return
       }
-      registerServices(scope, cfg, conductor, registrations)
+      provisioning = registerServices(scope, cfg, conductor, registrations)
+      // Never block unrelated tools or host initialization on desktop startup.
+      if (cfg.motrixStartMode === 'startup' && process.platform === 'win32') {
+        void conductor.ensureMotrix().catch(error => console.warn('[下载中心] Motrix 启动未完成', error.code || 'E_ENGINE_UNAVAILABLE'))
+      }
     } catch (error) {
       try { await stop() }
       catch { console.warn('[dsh-download-nexus] 初始化失败后的清理未完成') }
@@ -203,4 +210,5 @@ function registerServices(ctx, cfg, conductor, registrations) {
   } catch (error) {
     console.warn(`[dsh-download-nexus] 提示词片段注册失败：${error?.message ?? error}`)
   }
+  return provisioning
 }

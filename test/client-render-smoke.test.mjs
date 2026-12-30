@@ -119,8 +119,9 @@ function boot({ snapshot, probe, snapshotFails = false } = {}) {
     document,
     localStorage: storage,
     fetch,
+    AbortController, URL, URLSearchParams,
     console,
-    setTimeout: (fn) => { fn(); return 0 },
+    setTimeout: () => 0,
     clearTimeout() {},
     requestAnimationFrame: (fn) => fn(0),
   }
@@ -167,7 +168,7 @@ function boot({ snapshot, probe, snapshotFails = false } = {}) {
   return { runtime, registered, ctx, settle, fetchCalls }
 }
 
-test('渲染烟测：五个 Tab 依次点开都不抛错', () => {
+test('渲染烟测：第三代六个主区依次点开都不抛错', () => {
   const snapshot = {
     plugin: { version: '0.0.0-test' },
     running: true,
@@ -176,7 +177,7 @@ test('渲染烟测：五个 Tab 依次点开都不抛错', () => {
   }
   const boot1 = boot({ snapshot })
   boot1.settle()
-  const tabs = ['总览', '下载', '策略', '引擎', '安全']
+  const tabs = ['下载中心', '下载历史', '引擎管理', '下载策略', '安全与权限', '诊断与日志']
   for (const label of tabs) {
     const hit = boot1.runtime.collected.buttons.find((btn) => boot1.runtime.flatText(btn.children).includes(label))
     assert.ok(hit, `找不到「${label}」页签按钮`)
@@ -189,6 +190,8 @@ test('渲染烟测：五个 Tab 依次点开都不抛错', () => {
 test('渲染烟测：快照失败时走错误分支也不抛错', () => {
   const b = boot({ snapshotFails: true })
   b.settle()
+  const engines = b.runtime.collected.buttons.find(btn => b.runtime.flatText(btn.children).includes('引擎管理'))
+  assert.ok(engines); engines.props.onClick(); b.settle()
   const text = b.runtime.collected.texts.join(' ')
   assert.ok(text.length > 0, '错误分支至少要渲染出文案，而不是空白')
 })
@@ -197,6 +200,8 @@ test('渲染烟测：探测失败时引擎卡仍渲染', () => {
   const snapshot = { plugin: { version: '0.0.0-test' }, running: true, config: { allowedRoots: [], proxyCandidates: [] }, engines: {} }
   const b = boot({ snapshot, probe: 'throw' })
   b.settle()
+  const engines = b.runtime.collected.buttons.find(btn => b.runtime.flatText(btn.children).includes('引擎管理'))
+  assert.ok(engines); engines.props.onClick(); b.settle()
   const probeBtn = b.runtime.collected.buttons.find((btn) => b.runtime.flatText(btn.children).includes('检测'))
   if (probeBtn && probeBtn.props.onClick) probeBtn.props.onClick()
   b.settle()

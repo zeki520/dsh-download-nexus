@@ -171,8 +171,9 @@ export function createMotrixEngine({ cfg, env = process.env, fetchImpl = globalT
     accepts(target) {
       return target.kind === 'url' || target.kind === 'magnet' || target.kind === 'torrent'
     },
-    async probe({ signal } = {}) {
+    async probe({ signal, force = false } = {}) {
       try {
+        if (force) await ensureEndpoint({ refresh: true })
         const stats = await rpc('stats/get', {}, { timeoutMs: PROBE_TIMEOUT_MS, signal })
         return { available: true, detail: `aria2 在线（活跃 ${Number(stats?.activeTasks) || 0}）` }
       } catch (error) {

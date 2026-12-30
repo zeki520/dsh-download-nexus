@@ -143,7 +143,7 @@ test('production entry keeps all Host registrations closed until real store load
   h.loadGate.resolve()
   await starting
   assert.ok(h.state.events.includes('load-start'), 'the real store load was awaited')
-  assert.equal(h.active.tools.size, 5)
+  assert.equal(h.active.tools.size, 6)
   assert.equal(h.active.routes.size, 2)
   const closing = h.ctx.dispose()
   await closing
@@ -178,7 +178,7 @@ test('production entry propagates provider open failure without changing its ori
 test('production entry unload joins real store close and releases the exclusive ledger once', async (t) => {
   const h = await fixture(t, { pendingClose: true })
   await h.start()
-  assert.equal(h.active.tools.size, 5)
+  assert.equal(h.active.tools.size, 6)
   let finished = false
   const closing = Promise.all([h.ctx.dispose(), h.ctx.dispose()]).then(() => { finished = true })
   await tick()

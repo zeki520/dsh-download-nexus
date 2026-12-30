@@ -4,7 +4,7 @@ import { loadClientModule, clientSource } from './client-loader.mjs'
 
 // ── 0.5.0 视觉层：取值校验、版面去重、玻璃厚度与窄屏断点 ────────────────
 const VALID_DRAFT = {
-  defaultSaveDir: 'C:\\Users\\97292\\Downloads',
+  defaultSaveDir: 'C:\\Users\\ExampleUser\\Downloads',
   connections: 4,
   maxBytes: 5 * 1024 * 1024 * 1024,
   requestTimeoutMs: 30000,

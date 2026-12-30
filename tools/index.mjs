@@ -197,6 +197,14 @@ export function createTools({ conductor, cfg, provisioning }) {
           pattern: '^[0-9a-fA-F]{64}$',
           description: '可选预期 SHA-256，严格 64 位十六进制（大小写均可，不接受前后空白）。仅普通 HTTP/HTTPS 单文件的 Direct 完整性校验；auto 首次路由 Direct。格式非法 E_TARGET，显式其他引擎或非普通资源 E_UNSUPPORTED；省略保持原行为。',
         },
+        sources: {
+          type: 'array', maxItems: 3, items: { type: 'string' },
+          description: '可选备用 HTTPS 下载地址，最多 3 个。需要 expected_sha256，且仅支持 Direct/auto。主源暂时故障时逐个完整重下并校验，不混合不同来源的分段，也不转发凭据。',
+        },
+        max_speed_bps: {
+          type: 'integer', minimum: 0, maximum: 1073741824,
+          description: 'Direct 单任务下载限速，单位 B/s，0 或省略表示不限速。正值仅支持普通 HTTP(S)，auto 首次路由 Direct，显式其他引擎 E_UNSUPPORTED。与全局 Direct 限速共同生效。',
+        },
         headers: {
           type: 'object',
           additionalProperties: { type: 'string' },
@@ -204,9 +212,9 @@ export function createTools({ conductor, cfg, provisioning }) {
         },
         engine: {
           type: 'string',
-          enum: ['auto', 'motrix', 'direct', 'ytdlp', 'hf'],
+          enum: ['auto', 'motrix', 'direct', 'ytdlp', 'hf', 'aria2'],
           default: 'auto',
-          description: 'auto=按类型路由；显式指定则不跨引擎回退',
+          description: 'auto=按类型路由；aria2=独立 aria2c，仅限 HTTP(S) 文件直链；显式指定则不跨引擎回退',
         },
         github_mirror: {
           type: 'boolean',
@@ -260,7 +268,7 @@ export function createTools({ conductor, cfg, provisioning }) {
       additionalProperties: false,
       properties: {
         task_ref: { type: 'string', description: 'download 返回的稳定 task_ref' },
-        engine: { type: 'string', enum: ['motrix', 'direct', 'ytdlp', 'hf'] },
+        engine: { type: 'string', enum: ['motrix', 'direct', 'ytdlp', 'hf', 'aria2'] },
         status: { anyOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }], description: 'queued / starting / downloading / verifying / paused / completed / failed / cancelled / interrupted / submission_unknown' },
         from: { anyOf: [{ type: 'number' }, { type: 'string' }], description: '创建时间闭区间起点，epoch-ms 或 ISO8601' },
         until: { anyOf: [{ type: 'number' }, { type: 'string' }], description: '创建时间闭区间终点，epoch-ms 或 ISO8601' },
@@ -388,5 +396,50 @@ export function createTools({ conductor, cfg, provisioning }) {
     },
   }
 
-  return [download, status, control, doctor, provision]
+  const { save_dir, wait_seconds, ...itemFields } = download.parameters.properties
+  const batch = {
+    name: toolName(cfg, 'download_batch'),
+    description: '批量提交 1–20 个独立下载。每项返回序号和任务编号或错误。仅重试确定未提交的项。',
+    parameters: {
+      type: 'object', additionalProperties: false, required: ['save_dir','items'],
+      properties: { save_dir, items: { type: 'array', minItems: 1, maxItems: 20,
+        items: { type:'object', additionalProperties:false, required:['url'], properties:itemFields } } },
+    },
+    timeoutMs: download.timeoutMs,
+    output: { schema: GENERIC_OUTPUT, render: (_, value) => value?.items
+      ? textBlock(value.items.map(row => (row.index+1) + '. ' + (row.task_ref ? row.task_ref + ' · ' + statusLabel(row.status) : row.code + ' · ' + row.message)).join('\n'))
+      : renderFailure(value) },
+    async execute(args, exec) {
+      const items = args?.items
+      if (!Array.isArray(items) || !items.length || items.length > 20 || typeof args.save_dir !== 'string' || !args.save_dir.trim())
+        return { ok:false, code:'E_TARGET', message:'请提供保存目录和 1–20 个下载项' }
+      const results = new Array(items.length), seen = new Set()
+      let cursor = 0
+      async function worker() {
+        while (cursor < items.length) {
+          const index = cursor++, item = items[index]
+          if (exec?.signal?.aborted) { results[index] = { index, ok:false, code:'E_CANCELLED', message:'未提交' }; continue }
+          if (!item || typeof item.url !== 'string' || !item.url.trim() || item.url.length > 8192 ||
+              Object.keys(item).some(key => !Object.hasOwn(itemFields,key))) {
+            results[index] = { index, ok:false, code:'E_TARGET', message:'无效的下载项' }
+            continue
+          }
+          const key = JSON.stringify(Object.keys(item).sort().map(k => [k,item[k]]))
+          if (seen.has(key)) { results[index] = { index, ok:false, code:'E_DUPLICATE', message:'已跳过批内重复项' }; continue }
+          seen.add(key)
+          try {
+            const row = await conductor.download({ ...item, save_dir:args.save_dir, wait_seconds:0 }, exec)
+            results[index] = { index, ok:!!row.task_ref, task_ref:row.task_ref, engine:row.engine, status:row.task?.status }
+          } catch (error) {
+            const { code, message } = errorPayload(error)
+            results[index] = { index, ok:false, code, message }
+          }
+        }
+      }
+      await Promise.all(Array.from({ length: Math.min(3,items.length) }, worker))
+      const accepted = results.filter(row => row.ok).length
+      return { ok:accepted === results.length, accepted, total:items.length, items:results }
+    },
+  }
+  return [download, status, control, doctor, provision, batch]
 }

@@ -71,6 +71,8 @@ function build(overrides = {}, {
   probeHfMetadata,
   queue,
   watchdog,
+  startMotrix,
+  mode,
 } = {}) {
   const calls = []
   const engines = {
@@ -87,7 +89,9 @@ function build(overrides = {}, {
   }
   return {
     conductor: createConductor({
-      cfg,
+      cfg: mode ? { ...cfg, motrixStartMode: mode } : cfg,
+      platform: 'win32',
+      startMotrix,
       env: {},
       homeDir: tmp,
       engines,
@@ -231,4 +235,55 @@ test('motrix preflight failure is fail-open and submit still runs', async () => 
   assert.equal(calls.length, 1)
   assert.equal(result.ssrf.binding, 'engine-managed')
   assert.equal(result.ssrf.verifiable, false)
+})
+
+for (const [name, args] of [
+  ['magnet', { url: 'magnet:?xt=urn:btih:' + '1'.repeat(40) }],
+  ['ftp', { url: 'ftp://example.com/test.bin' }],
+  ['explicit', { url: 'https://example.com/test.bin', engine: 'motrix' }],
+]) test('Motrix wake before single submission: ' + name, async t => {
+  let starts = 0, submissions = 0
+  const { conductor } = build({ motrix: makeEngine({
+    async probe() { return { available: starts > 0 } },
+    async submit() { assert.equal(starts, 1); submissions++; return { nativeId: 'abc', task: baseTask } },
+  }) }, { startMotrix: async () => { starts++ } })
+  t.after(() => conductor.dispose())
+  const result = await conductor.download({ ...args, save_dir: tmp }, execA)
+  assert.equal(result.engine, 'motrix')
+  assert.equal(submissions, 1)
+  assert.equal(starts, 1)
+})
+
+test('on demand leaves HTTP, Direct and diagnostic probes alone', async t => {
+  let starts = 0
+  const { conductor } = build({ motrix: makeEngine({ probe: async () => ({ available: false }) }) },
+    { startMotrix: async () => { starts++ } })
+  t.after(() => conductor.dispose())
+  await conductor.probeAll()
+  const result = await conductor.download({ url: 'https://example.com/normal.zip' }, execA)
+  assert.equal(result.engine, 'direct')
+  assert.equal(starts, 0)
+})
+
+test('manual mode and failed bridge never submit', async t => {
+  for (const mode of ['manual', 'on-demand']) {
+    let starts = 0, submitted = 0
+    const { conductor } = build({ motrix: makeEngine({
+      probe: async () => ({ available: false }), submit: async () => { submitted++ },
+    }) }, { mode, startMotrix: async () => { starts++ } })
+    t.after(() => conductor.dispose())
+    await assert.rejects(conductor.download({ url: 'https://example.com/a.zip', engine: 'motrix' }, execA), { code: 'E_ENGINE_UNAVAILABLE' })
+    assert.equal(starts, mode === 'manual' ? 0 : 1)
+    assert.equal(submitted, 0)
+  }
+})
+
+test('shared wake is reused and existing Motrix is not relaunched', async t => {
+  let starts = 0
+  const { conductor } = build({ motrix: makeEngine({ probe: async () => ({ available: starts > 0 }) }) },
+    { mode: 'startup', startMotrix: async () => { starts++ } })
+  t.after(() => conductor.dispose())
+  await Promise.all([conductor.ensureMotrix(), conductor.ensureMotrix()])
+  await conductor.ensureMotrix()
+  assert.equal(starts, 1)
 })

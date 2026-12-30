@@ -1,175 +1,100 @@
-<p align="center">
-  <img src="assets/icon/icon-128.png" width="112" alt="dsh-download-nexus" />
-</p>
+<p align="center"><img src="assets/icon/icon-128.png" width="84" alt="Download Nexus"></p>
+<h1 align="center">DSH Download Nexus</h1>
+<p align="center">Start downloads in DeepSeek Harness, track progress, and pick up after a restart.</p>
+<p align="center"><a href="README.md">简体中文</a> · <b>English</b> · <a href="https://github.com/zeki520/dsh-download-nexus/releases/tag/v0.9.0">v0.9.0 release notes</a> · <a href="LICENSE">MIT</a></p>
 
-<h1 align="center">dsh-download-nexus</h1>
+Paste a link in the Downloads tab or ask your agent to fetch a file. Both routes put the job in the same queue. You can leave the conversation while the download continues in the background as long as DSH stays running.
 
-<p align="center">
-  <strong>Unified download entry for DSH: Motrix · Direct · yt-dlp · Hugging Face</strong><br/>
-  <sub>A download plugin for DeepSeek Harness: one <code>download</code> tool picks the engine by target, and all four engines share a single background task runtime. It also blocks agents from quietly writing files with <code>curl -o</code>.</sub>
-</p>
+**[Download the package](https://github.com/zeki520/dsh-download-nexus/releases/download/v0.9.0/dsh-download-nexus-0.9.0.tgz)** · [Choose an engine](#choose-an-engine) · [Batch downloads](#batch-downloads) · [Pause and resume](#pause-and-resume) · [Changelog](CHANGELOG.md)
 
-<p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.7.0-6f5bd6?style=flat-square" />
-  <img alt="license" src="https://img.shields.io/badge/license-MIT-3da639?style=flat-square" />
-  <img alt="tests" src="https://img.shields.io/badge/tests-575%2F575-36c78e?style=flat-square" />
-  <img alt="engines" src="https://img.shields.io/badge/engines-4-66b9f7?style=flat-square" />
-  <img alt="platform" src="https://img.shields.io/badge/DeepSeek_Harness-plugin-8b5cf6?style=flat-square" />
-</p>
+![Download Center showing progress, transfer speeds, paused jobs and a job awaiting confirmation](assets/overview-090.png)
 
-<p align="center">
-  <a href="#installation">Installation</a> ·
-  <a href="#quick-usage">Quick usage</a> ·
-  <a href="#engine-routing">Engine routing</a> ·
-  <a href="#operations-center">Operations Center</a> ·
-  <a href="#persistence-and-reload">Persistence and reload</a> ·
-  <a href="#configuration">Configuration</a> ·
-  <a href="#security-boundaries">Security boundaries</a> ·
-  <a href="#known-limitations">Known limitations</a> ·
-</p>
+*The preview uses sample jobs. Each row offers the actions supported by the engine and the current job state.*
 
-> 中文版（主页）：[README.md](README.md)
+## Install and start a download
 
----
+Verified to load on Windows with DeepSeek Harness 0.2.2-rc.5. The built-in Direct engine handles ordinary HTTP(S) files without Motrix.
 
-The unified download entry point for DSH (DeepSeek Harness). Version 0.7.0 routes Direct, Motrix, yt-dlp and Hugging Face through one background task runtime: every engine returns a stable `task_ref` first, queued tasks stay queryable and cancellable, task state and recovery data live in a durable ledger, and a dedicated Operations Center surfaces it all.
+1. Download the package above and open a terminal in its directory. Replace `desktop` if you use a different DSH profile.
+2. Run the command below, then fully quit and restart DSH.
 
-![Operations overview](docs/screenshots/overview.png)
-
-![Engine observation and queue](docs/screenshots/cover.png)
-
-## What 0.7.0 adds
-
-- **One runtime for four engines** — Direct / Motrix / yt-dlp / Hugging Face share the same queue, leases, state machine and error semantics; you can query or cancel while a task is still waiting in line.
-- **Durable ledger and recovery** — the official host `storageDomain` unit (`download_nexus/version=1`) is preferred, with a local fallback only when no suitable service exists; after a reload the plugin reconciles by known native ID and marks real loss explicitly instead of silently resubmitting.
-- **Independent Operations Center** — overview, live tasks, history and diagnostics views showing real progress, bytes, speed, ETA, allowed actions and error hints; the original five configuration tabs are preserved as-is.
-- **Integrity** — Direct supports a strict `expected_sha256`: it records `verifying` durably, hashes the actually opened file handle, then publishes the file atomically. A mismatch never publishes and never retries blindly.
-- **Reliable resume** — after a broken stream, Range continuation is attempted only inside the same worker and only when the effective URL, a trustworthy validator (ETag / Last-Modified) and the plugin's own part identity all agree; otherwise the transfer restarts safely.
-- **Bounded retries** — only clearly transient network errors and HTTP 408/429/500/502/503/504 are retried, at most 3 download attempts (Range recovery and full restart share one budget), exponential backoff with bounded jitter and `Retry-After` honored.
-- **Execution boundaries** — per-hop SSRF / DNS / egress policy, sensitive header stripping, allowed-root and link checks, size budgets, watchdog and the shell download guard all remain in place.
-
-## Installation
-
-The plugin ships as a tarball installed into a DSH profile; at runtime it no longer depends on the source tree.
-
-```bash
-npm pack --pack-destination "/absolute/path/to/artifacts"
-dsh plugin --help          # check the current CLI's profile and pnpm pass-through options first
+```powershell
+dsh plugin --profile desktop add ./dsh-download-nexus-0.9.0.tgz --ignore-scripts
 ```
 
-Verify the CLI help, the pnpm add help and the target profile before installing; use a fresh dedicated profile for a first trial. The plugin requires no extra or upgraded host.
+3. Open **Downloads → Download Policy** and check the default folder and allowed directories. Save any changes and restart DSH.
+4. Open **Download Center → New Download** and paste a direct file URL. For pause, resume and rate limits, choose **Direct** in Advanced Options.
 
-## Quick usage
+You can also ask your agent to “Download this link with Direct to my default download folder and give me the task reference.” The agent can use the reference to check progress and report the final path.
 
-Default tool names are `download`, `download_status`, `download_control`, `download_doctor` and `motrix_provision`; a configured `toolPrefix` is prepended to all of them. Replace URL, SAVE_DIR, TASK_REF and SHA256_64_HEX with real values; `save_dir` must be an absolute path inside an allowed root.
+> Before upgrading, let active jobs finish and back up your profile and task data. Earlier releases did not create the new checkpoints. Older readers may reject a ledger containing aria2 entries, so avoid downgrading in place.
 
-```text
-download(url="https://example.org/file.zip", save_dir="SAVE_DIR", wait_seconds=0)
-download_status(task_ref="TASK_REF", wait_seconds=30)
-download_control(task_ref="TASK_REF", action="cancel")
-download_doctor(verbose=false)
+## Choose an engine
+
+| Resource or goal | Select | What happens |
+| --- | --- | --- |
+| Ordinary HTTP(S) file | Automatic | Uses Motrix if ready, otherwise Direct. A regular link alone does not launch Motrix. |
+| Large file, rate limit or SHA-256 verification | `direct` | Uses parallel ranges when supported. Idle workers can take over the unwritten tail of a slower range. |
+| Magnet link, torrent, FTP or FTPS | `motrix` | Requires a compatible Motrix installation with the browser bridge enabled. On Windows, launch is on demand by default. |
+| HTTP(S) file through standalone aria2c | `aria2` | Explicit selection only. Starts a process for the job and exits when done. Motrix can stay closed. |
+| Video page | `ytdlp` | Requires yt-dlp. Set its executable path in Engine Management if needed. |
+| Hugging Face repository | `hf` | Requires the hf CLI. Supports revision and file filters. |
+
+**Motrix launch modes** include on demand, with DSH, and manual only. Automatic launch uses an existing compatible installation. Installation requires separate confirmation. If a submission is unconfirmed, check the native Motrix queue before retrying to avoid duplicates.
+
+**Standalone aria2** uses a single-connection local relay. Nexus handles upstream requests and redirect checks. Set `DSH_ARIA2C_PATH` to the absolute path of aria2c or put it on PATH. Windows also checks the Motrix installation for a bundled binary. This mode does not expose RPC, handle torrents or use Direct checkpoints.
+
+<details>
+<summary>Preview Engine Management</summary>
+
+![Engine checks, Motrix launch modes and executable paths](assets/engines-090.png)
+
+</details>
+
+## Batch downloads
+
+Give the agent a list of links. The `download_batch` tool accepts **1–20 items** per call and submits up to three at a time. Replace the example URLs and folder with your own.
+
+```json
+{
+  "save_dir": "D:/Downloads",
+  "items": [
+    { "url": "https://example.org/manual.pdf", "engine": "direct" },
+    { "url": "https://example.org/data.zip", "filename": "dataset.zip" }
+  ]
+}
 ```
 
-- `download` returns the stable `task_ref` issued by this plugin; queued tasks are queryable and cancellable too. `wait_seconds` defaults to 0, a positive value only bounds this wait, and a wait timeout never cancels the background task.
-- `download_status` queries a single task by `task_ref`; omitting it lists only the current Agent Session's tasks.
-- `download_control` performs pause / resume / cancel / purge according to the real `allowed_actions`; `purge` requires `confirm=true`.
-- `download_doctor` is a read-only check of engines, proxy, bridge, mirrors and package-manager registries.
-- `motrix_provision` keeps the existing Motrix detection, pinned-version provisioning and recovery flow.
+Results follow input order. Check each item for its `task_ref` or error code. Identical entries in the same batch are skipped. A reference confirms acceptance. Check for `status=completed` and the final path before reporting success. Retry only the items that failed.
 
-Cancel keeps already published files; `purge` is destructive and only offered for tasks that support it. CLI and Direct background tasks are cancellable. Pause / resume appear only where the capability really exists — an engine-level checkpoint is not a user-facing resume.
+| Default tool | Purpose |
+| --- | --- |
+| `download` | Submit one job. Use `wait_seconds=0` for a large file to get its reference immediately. |
+| `download_batch` | Submit independent jobs to one destination directory. |
+| `download_status` | Inspect progress, final paths and `allowed_actions`. |
+| `download_control` | Pause, resume or cancel a job. Where supported, `purge` deletes files and requires `confirm=true`. |
+| `download_doctor` | Check engines, proxies and network policy. |
+| `motrix_provision` | Detect or start Motrix, or install it after explicit confirmation. |
 
-## Engine routing
+The optional `toolPrefix` applies to all six names. The host owner can manage jobs across conversations. Agents can act only on jobs in their own session.
 
-| Target or argument | Automatic routing and boundaries |
-|---|---|
-| Plain HTTP(S) file | Motrix when available, otherwise Direct; an explicit engine never falls back to another |
-| Plain HTTP(S) file + expected_sha256 | Direct on the first attempt; nothing is submitted to another engine first |
-| magnet / .torrent | Motrix only; an unreachable bridge is reported as engine unavailable |
-| Video pages | yt-dlp; supports quality, format, subtitles, playlist |
-| Hugging Face repos | hf CLI; supports repo_type, revision, include and fetches only what is needed |
-| GitHub release / archive / raw files | Direct file URLs work; the GitHub mirror is off by default, enable per call with `github_mirror=true` |
-| GitHub repo pages, package-manager resources | E_UNSUPPORTED; package managers are diagnosed read-only |
+## Pause and resume
 
-When a submission result is unknown the task stays `submission_unknown` — no automatic resubmit, no engine switch. An explicit engine never silently hands over to another engine either, to avoid duplicate downloads. Non-HTTP(S) transports such as FTP rely on Motrix; the bundled Direct engine does not promise FTP support.
+- **Paused jobs** stay paused after a restart until you resume them. Pausing is unavailable during final verification or publication.
+- **Active Direct jobs** with valid checkpoints are eligible for automatic recovery when DSH restarts. Block reuse requires HTTP Range support and a matching final URL, validator and length. Otherwise the transfer may restart from zero. Corrupt blocks are rejected.
+- **Custom request headers** are excluded from restart records. Recreate these jobs after a restart. Expired signed URLs may also need replacement.
+- The local cache and key live in `~/.dsh/data/nexus-parts-v1`. Keep this directory private. Removing it discards resume data. Allow for roughly twice the file size while cached blocks and the assembled file coexist.
 
-## Operations Center
+The default file limit is 20 GiB. Direct uses up to four connections per job above an 8 MiB parallel threshold, with 16 connections globally and six per site. Rate limits apply to application bytes. Zero means unlimited. Up to three alternate HTTPS sources are supported with `expected_sha256`. Switching sources starts a fresh copy.
 
-The top-level "Download" entry and the plugin detail page share one surface: the original five configuration categories (overview, download, policy, engines, security) are preserved, and three Operations views are added — overview, live tasks, history and diagnostics.
+## Development and support
 
-- Shows task state, real progress / bytes / speed / ETA, path, error and allowed actions, with engine, state and creation-time filters plus bounded pagination.
-- Unknown metrics render as unknown while real zeros are preserved; the total speed comes from the current task cache and carries a sampling time and staleness flag — it is not NIC bandwidth.
-- Engine health, global queue capacity and recovery debt are listed separately; resource figures describe host process memory, and CPU is not collected yet.
-- The browser side uses the formally authenticated owner identity, while Agent tools stay Session-isolated.
-- The task route `/api/dsh-download-nexus/tasks` enforces strict Origin / Host / Fetch Metadata, action, confirmation and body checks on writes. When a POST response is unknown the client only re-reads via GET and keeps a manual lock; actions are never replayed automatically.
+Run these commands from the repository root with Node.js 24. The standalone process integration test requires a local aria2c binary.
 
-## Persistence and reload
-
-- The ledger prefers the official host `storageDomain` (single `download_nexus/version=1` snapshot); an independent local fallback is only chosen when no suitable service exists at initialization.
-- A damaged backend, a version mismatch or an unknown write outcome preserves the original artifact and reports an explicit error instead of silently switching databases.
-- Downloads stay closed until the ledger is loaded, schema-validated and recovery has finished; intent is saved before any external submission.
-- After a reload only known native IDs are queried and reconciled, never resubmitted. A known ID that is definitively missing is durably marked `interrupted / needs_confirmation / native_gone`.
-- The ledger uses an allowlist: no Authorization headers, cookies, browser credentials, Motrix localToken, tokens, credential-bearing URLs or raw stderr are stored.
-- On unload, admission stops, queued work is cancelled, owned streams and processes are notified, real I/O and `child.close` are awaited, and only then are the store saved and closed. User files, the ledger and external Motrix tasks are never removed implicitly.
-
-## Configuration
-
-Configuration drafts are saved through the host settings schema / revision; `cordis.patch.yml` replaces the whole `config` block rather than deep-merging. Replace directory examples with paths that really exist.
-
-```yaml
-config:
-  toolPrefix: ''
-  defaultSaveDir: 'C:/Downloads'
-  allowedRoots:
-    - 'C:/Downloads'
-  connections: 16
-  maxBytes: 21474836480
-  allowExecutable: false
-  allowShell: false
-  guardFailClosed: true
-  allowBrowserCookies: false
-  useHfMirror: false
+```sh
+npm ci --ignore-scripts
+npm test
+npm pack --ignore-scripts
 ```
 
-`allowedRoots` is validated through realpath; directory traversal, UNC paths, device / ADS paths and disallowed links are rejected. GitHub / HF mirrors stay off unless explicitly enabled in the configuration, and enabling them strips related credentials; browser cookies are off by default; package-manager diagnostics only read existing registries and never change global pip / npm / cargo configuration.
-
-## Security boundaries
-
-Per-hop SSRF / DNS / egress policy, sensitive header stripping, allowed-root and link checks, size budgets, watchdog, task ownership and the shell download guard are all preserved; every Direct retry or resume re-applies the same policy. Direct re-checks socket.remoteAddress for direct connections, while proxies and Motrix / external CLIs connect on their own and are not covered by Direct's guarantee. Motrix auto-provisioning keeps the pinned official package with hash verification, protection of an existing install or running process, and explicit confirmation; 0.7.0 never upgrades the engine or overwrites a running Motrix.
-
-## Compatibility
-
-- The compatibility target is DSH 0.2.2-rc.1 (verified against pinned official API sources); the host actually used for 0.7.0 development and acceptance is 0.2.2-rc.5.
-- The plugin requires no extra or upgraded host and introduces no new runtime dependency.
-
-## Verification status
-
-- Full suite (`npm test`): 575 tests / 574 passed / 0 failed / 1 skipped (a pre-existing host symlink permission limit), exit code 0.
-- Phases were independently accepted: P0 baseline audit, P1 unified runtime, P2 durable ledger and recovery, P3 Operations Center, P4 integrity, resume and retry — each with two-axis independent review (standards / spec).
-- Official storage / Cordis module smoke, an isolated profile installation and a real desktop profile installation are all recorded in the delivery report.
-
-## Known limitations
-
-- **Unknown submission without a native ID** — when a Motrix submission response is lost and no native ID was obtained, the task stays `submission_unknown`; it is not resubmitted and not adopted by a similar task. Deterministic read-only reconciliation / ownership binding is not implemented yet (internal item R09).
-- **Real Motrix bridge** — the bridge was not reachable in the development environment, so that path is covered by controlled fixtures and read-only protocol research; fixtures were not passed off as a live check.
-- **Upstream stream / service errors** — the HTTP/2 stream failed and service temporarily unavailable errors were diagnosed read-only; the root cause was not determined and no causal link to this plugin was established, so no fix is claimed here.
-- Host rc.1 was never run live, and live hf / yt-dlp downloads were out of scope for this acceptance.
-
-## Documentation
-
-The design and acceptance documents for 0.7.0 live in [`docs/0.7.0/`](docs/0.7.0):
-
-- [architecture.md](docs/0.7.0/architecture.md) — module boundaries, engine interface and runtime structure
-- [state-machine.md](docs/0.7.0/state-machine.md) — task state machine and allowed actions
-- [persistence-recovery.md](docs/0.7.0/persistence-recovery.md) — ledger format, reload recovery and reconciliation rules
-- [engine-contract.md](docs/0.7.0/engine-contract.md) — the unified contract across four engines
-- [operations-center.md](docs/0.7.0/operations-center.md) — Operations Center data semantics and interaction
-- [security-audit.md](docs/0.7.0/security-audit.md) — security boundary audit
-- [test-report.md](docs/0.7.0/test-report.md) — test and acceptance evidence
-- [acceptance-matrix.md](docs/0.7.0/acceptance-matrix.md) — requirement items mapped to acceptance status
-- [known-limitations.md](docs/0.7.0/known-limitations.md) — known limitations and follow-ups
-- [host-compatibility.md](docs/0.7.0/host-compatibility.md) — supported host version range
-- [release-acceptance.md](docs/0.7.0/release-acceptance.md) — packaging and release acceptance record
-
-## License
-
-MIT, keeping the existing repository / homepage / bugs metadata. See [LICENSE](LICENSE) and the [CHANGELOG](CHANGELOG.md).
+When [filing an issue](https://github.com/zeki520/dsh-download-nexus/issues), include the DSH and plugin versions, engine, job status and error code. Remove cookies, tokens, signed URLs and personal paths.

@@ -231,12 +231,12 @@ test('malformed upstream control responses remain uncertain until an explicit de
 })
 
 test('configuration manual probe actions force refresh while initial probe stays cached', async () => {
-  const h = harness({ configPage: true }); await h.settle()
+  const h = harness({ configPage: true }); await h.settle(); await h.click('引擎管理')
   const probes = () => h.calls.filter(c => c.url.pathname.endsWith('/status') && c.url.searchParams.get('op') === 'probe')
   assert.equal(probes()[0].url.searchParams.get('force'), '0')
-  await h.click('全部检测')
+  await h.click('检测全部')
   assert.equal(probes().at(-1).url.searchParams.get('force'), '1')
-  await h.click('引擎'); await h.click('检测全部')
+  await h.click('下载策略'); await h.click('引擎管理'); await h.click('检测全部')
   assert.equal(probes().at(-1).url.searchParams.get('force'), '1')
   h.unmount()
 })

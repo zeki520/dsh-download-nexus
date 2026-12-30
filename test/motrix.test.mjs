@@ -146,3 +146,20 @@ test('waitForPaused rejects when the task keeps running past the deadline', asyn
     (error) => error.code === 'E_ENGINE_REJECTED' && error.info?.status === 'downloading',
   )
 })
+
+test('forced Motrix probe reloads a rotated endpoint after relaunch', async () => {
+  const file = path.join(tmp, 'relaunch.json')
+  const ports = []
+  const engine = createMotrixEngine({
+    env: { DSH_MOTRIX_ENDPOINT: file },
+    fetchImpl: async url => {
+      ports.push(new URL(url).port)
+      return new Response(JSON.stringify({ result: { activeTasks: 0 } }))
+    },
+  })
+  for (const port of [18001, 18002]) {
+    fs.writeFileSync(file, JSON.stringify({ port, localToken: 'test-only' }))
+    assert.equal((await engine.probe({ force: true })).available, true)
+  }
+  assert.deepEqual(ports, ['18001','18002'])
+})

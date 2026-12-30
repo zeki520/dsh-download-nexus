@@ -172,7 +172,7 @@ test('entry selects an already-mounted host provider inside a required injection
   assert.equal(state.opens[0].storageDomain, state.provider)
   assert.ok(state.injections.some((keys) => keys.length === 1 && keys[0] === 'storageDomain'))
   assert.equal(await state.conductors[0].store, state.store)
-  assert.equal(state.tools.size, 5)
+  assert.equal(state.tools.size, 6)
   assert.equal(state.routes.size, 2)
 })
 
@@ -187,7 +187,7 @@ test('entry uses file fallback only when discovery is absent and does not hot-sw
   assert.equal(state.opens[0].storageDomain, undefined)
   assert.equal('directory' in state.opens[0], false, 'entry must not guess a profile path')
   assert.equal(state.injections.some((keys) => keys.includes('storageDomain')), false)
-  assert.equal(state.tools.size, 5)
+  assert.equal(state.tools.size, 6)
 })
 
 test('provider open error propagates with no fallback ledger and no admission', async (t) => {
@@ -211,7 +211,7 @@ test('entry publishes no tools, route, hook or facade until recovery readiness r
   assert.equal(admissionCount(state), 0)
   readyGate.resolve()
   await applying
-  assert.equal(state.tools.size, 5)
+  assert.equal(state.tools.size, 6)
   assert.equal(state.routes.size, 2)
   assert.equal(state.hooks.size, 1)
   assert.equal(state.services.size, 1)

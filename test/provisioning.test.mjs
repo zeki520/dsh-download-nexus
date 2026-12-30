@@ -308,3 +308,42 @@ test('provisioning portable success uses extract/find and writes portableDir', a
 function pathsFor(dir) {
   return provisioningPaths({ LOCALAPPDATA: dir, USERPROFILE: dir })
 }
+
+test('automatic launch coalesces concurrent requests and waits for bridge', async t => {
+  let count = 0, bridge = false
+  const svc = createProvisioningService({
+    platform: 'win32', readVersion: async () => '2.4.1.0',
+    detectImpl: async () => serviceDetection({ installed: true, bridge }),
+    startImpl: async () => { count++ },
+    waitBridgeImpl: async () => { assert.equal(count, 1); bridge = true },
+  })
+  t.after(() => svc.dispose())
+  const all = await Promise.all([svc.start({ automatic: true }), svc.start({ automatic: true }), svc.start()])
+  assert.ok(all.every(result => result.bridge.ready))
+  assert.equal(count, 1)
+})
+
+test('automatic launch waits for an existing process, never starts another', async t => {
+  let bridge = false
+  const svc = createProvisioningService({
+    platform: 'win32',
+    detectImpl: async () => serviceDetection({ installed: true, running: true, bridge }),
+    startImpl: async () => assert.fail('duplicate spawn'),
+    waitBridgeImpl: async () => { bridge = true },
+  })
+  t.after(() => svc.dispose())
+  assert.equal((await svc.start({ automatic: true })).bridge.ready, true)
+})
+
+test('missing or unverified installation is not launched or installed', async t => {
+  for (const installed of [false, true]) {
+    const svc = createProvisioningService({
+      platform: 'win32', readVersion: async () => '',
+      detectImpl: async () => serviceDetection({ installed }),
+      startImpl: async () => assert.fail('unexpected spawn'),
+      downloadAssetImpl: async () => assert.fail('unexpected download'),
+    })
+    t.after(() => svc.dispose())
+    await assert.rejects(svc.start({ automatic: true }), { code: installed ? 'E_PROVISION_INCOMPATIBLE' : 'E_PROVISION_NOT_INSTALLED' })
+  }
+})

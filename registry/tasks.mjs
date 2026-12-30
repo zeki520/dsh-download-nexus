@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { ConductorError } from '../lib/errors.mjs'
 import { parseTaskSnapshot } from '../lib/task-snapshot.mjs'
 
-const REF_PATTERN = /^(motrix|direct|ytdlp|hf):([A-Za-z0-9][A-Za-z0-9._-]{0,127})$/
+const REF_PATTERN = /^(motrix|direct|ytdlp|hf|aria2):([A-Za-z0-9][A-Za-z0-9._-]{0,127})$/
 
 /**
  * In-memory task registry. download_control accepts only refs issued by this
@@ -34,7 +34,7 @@ export function createTaskRegistry() {
   }
 
   function issue(engineId, nativeId, meta = {}, owner = '') {
-    if (!/^[a-z]+$/.test(engineId) || !nativeId) {
+    if (!/^[a-z][a-z0-9]*$/.test(engineId) || !nativeId) {
       throw new ConductorError('E_IO', '无法签发任务句柄')
     }
     if (!owner) throw new ConductorError('E_AUTH', '无法确定任务所属会话')

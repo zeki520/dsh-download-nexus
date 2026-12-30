@@ -49,7 +49,7 @@ const fakeConductor = {
   },
 }
 
-test('creates the five prefixed tools with output renderers', () => {
+test('creates the six prefixed tools with output renderers', () => {
   const tools = createTools({ conductor: fakeConductor, cfg })
   assert.deepEqual(tools.map((tool) => tool.name), [
     'conductor_download',
@@ -57,6 +57,7 @@ test('creates the five prefixed tools with output renderers', () => {
     'conductor_download_control',
     'conductor_download_doctor',
     'conductor_motrix_provision',
+    'conductor_download_batch',
   ])
   for (const tool of tools) {
     assert.equal(typeof tool.execute, 'function')
@@ -182,6 +183,7 @@ test('plugin apply registers tools, a prepended hook and a prompt section', asyn
     'conductor_download_control',
     'conductor_download_doctor',
     'conductor_motrix_provision',
+    'conductor_download_batch',
   ])
   assert.equal(hooks.length, 1)
   assert.equal(hooks[0].event, 'tools/pre-execute')
